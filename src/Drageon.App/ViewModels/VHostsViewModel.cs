@@ -170,7 +170,7 @@ public sealed class VHostsViewModel : ViewModelBase, IRefreshable
     {
         var www = _services.Paths.Resolve("www"); Directory.CreateDirectory(www);
         var initialDirectory = GetDocumentRootDirectory() ?? www;
-        var dialog = new OpenFolderDialog { InitialDirectory = initialDirectory, Multiselect = false, Title = T("vhosts.browseTitle") };
+        var dialog = new OpenFolderDialog { AddToRecent = false, InitialDirectory = initialDirectory, Multiselect = false, Title = T("vhosts.browseTitle") };
         if (dialog.ShowDialog() == true) DocumentRoot = ToPortablePath(dialog.FolderName);
     }
 

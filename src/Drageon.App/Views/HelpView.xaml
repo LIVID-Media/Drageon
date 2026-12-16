@@ -4,8 +4,7 @@
              xmlns:local="clr-namespace:Drageon.App">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}"/>
-            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+            <HeaderedContentControl Style="{StaticResource ModuleHeader}" Tag="&#xE897;" Header="{Binding Title}" Content="{Binding Subtitle}" />
 
             <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <Expander IsExpanded="True">

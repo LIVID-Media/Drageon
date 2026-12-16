@@ -9,8 +9,7 @@
         </Grid.RowDefinitions>
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="{local:Loc Key=settings.title}" Style="{StaticResource PageTitle}" />
-                <TextBlock Text="{local:Loc Key=settings.subtitle}" Style="{StaticResource PageSubtitle}" />
+                <HeaderedContentControl Style="{StaticResource ModuleHeader}" Tag="&#xE713;" Header="{local:Loc Key=settings.title}" Content="{local:Loc Key=settings.subtitle}" />
                 <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="{local:Loc Key=settings.webServer}" Style="{StaticResource SubsectionTitle}" />
@@ -80,14 +79,43 @@
                         </WrapPanel>
                     </Grid>
                 </Border>
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <Button Content="{local:Loc Key=maintenance.ports}" Command="{Binding PortsCommand}" HorizontalAlignment="Left" Style="{StaticResource SecondaryButton}" />
+                        <TextBlock Text="{Binding Ports}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
                 <TextBlock Text="{local:Loc Key=settings.portHint}"
                            Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,14,0,0" />
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{local:Loc Key=maintenance.title}" Style="{StaticResource SubsectionTitle}" />
+                        <DockPanel Margin="0,10,0,0">
+                            <TextBox DockPanel.Dock="Right" Width="92" Style="{StaticResource CompactTextBox}" Text="{Binding LogSize, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="{local:Loc Key=maintenance.size}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
+                        </DockPanel>
+                        <DockPanel Margin="0,10,0,0">
+                            <TextBox DockPanel.Dock="Right" Width="92" Style="{StaticResource CompactTextBox}" Text="{Binding LogCount, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="{local:Loc Key=maintenance.count}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
+                        </DockPanel>
+                        <DockPanel Margin="0,10,0,0">
+                            <TextBox DockPanel.Dock="Right" Width="92" Style="{StaticResource CompactTextBox}" Text="{Binding MailDays, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="{local:Loc Key=maintenance.days}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
+                        </DockPanel>
+                        <TextBlock Text="{local:Loc Key=maintenance.hint}" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,10,0,10" />
+                        <WrapPanel>
+                            <Button Content="{local:Loc Key=maintenance.scan}" Command="{Binding ScanCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+                            <Button Content="{local:Loc Key=maintenance.clean}" Command="{Binding CleanCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,6" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Storage}" TextWrapping="Wrap" LineHeight="21" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
         <Grid Grid.Row="1" Margin="0,14,0,0">
-            <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedTextBrush}"
-                       VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,130,0" />
-            <Button Content="&#xE74E;" ToolTip="{local:Loc Key=settings.save}" Command="{Binding SaveCommand}"
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource ModuleStatus}"/>
+            <Button Grid.Column="1" Content="&#xE74E;" ToolTip="{local:Loc Key=settings.save}" Command="{Binding SaveCommand}"
                     Style="{StaticResource PrimaryFooterIconButton}" HorizontalAlignment="Right" VerticalAlignment="Center" />
         </Grid>
     </Grid>

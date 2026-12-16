@@ -10,6 +10,9 @@ internal sealed class NativeTrayIcon : IDisposable
     private const int WmContextMenu = 0x007B;
     private const int WmLButtonDoubleClick = 0x0203;
     private const int WmRButtonUp = 0x0205;
+    private const int NinBalloonHide = 0x0403;
+    private const int NinBalloonTimeout = 0x0404;
+    private const int NinBalloonUserClick = 0x0405;
     private const uint NimAdd = 0x00000000;
     private const uint NimModify = 0x00000001;
     private const uint NimDelete = 0x00000002;
@@ -18,6 +21,7 @@ internal sealed class NativeTrayIcon : IDisposable
     private const uint NifIcon = 0x00000002;
     private const uint NifTip = 0x00000004;
     private const uint NifInfo = 0x00000010;
+    private const uint NifShowTip = 0x00000080;
     private const uint NotifyIconVersion4 = 4;
     private const uint MfString = 0x00000000;
     private const uint MfDisabled = 0x00000002;
@@ -32,6 +36,8 @@ internal sealed class NativeTrayIcon : IDisposable
     private readonly uint _id = 1;
     private bool _menuOpen;
     private bool _disposed;
+    private readonly Queue<BalloonNotification> _balloons = new();
+    private BalloonNotification? _currentBalloon;
 
     public NativeTrayIcon(string tooltip)
     {
@@ -53,7 +59,7 @@ internal sealed class NativeTrayIcon : IDisposable
             _icon = large[0];
         }
 
-        var data = CreateData(NifMessage | NifIcon | NifTip);
+        var data = CreateData(NifMessage | NifIcon | NifTip | NifShowTip);
         data.CallbackMessage = CallbackMessage;
         data.Icon = _icon;
         data.Tooltip = tooltip;
@@ -66,21 +72,37 @@ internal sealed class NativeTrayIcon : IDisposable
     public Func<Task<IReadOnlyList<NativeTrayMenuItem>>>? MenuProvider { get; init; }
     public Action? DoubleClickAction { get; init; }
 
-    public void ShowBalloon(int timeoutMilliseconds, string title, string message, NativeTrayBalloonIcon icon)
+    public void ShowBalloon(int timeoutMilliseconds, string title, string message, NativeTrayBalloonIcon icon,
+        Func<Task>? onClick = null)
     {
         if (_disposed) return;
-        var data = CreateData(NifInfo);
-        data.InfoTitle = title;
-        data.Info = message;
-        data.TimeoutOrVersion = (uint)Math.Clamp(timeoutMilliseconds, 10_000, 30_000);
-        data.InfoFlags = (uint)icon;
-        _ = ShellNotifyIcon(NimModify, ref data);
+        _balloons.Enqueue(new(timeoutMilliseconds, title, message, icon, onClick));
+        ShowNextBalloon();
+    }
+
+    private void ShowNextBalloon()
+    {
+        // Submit one at a time: Shell callbacks identify the tray icon, not the notification.
+        if (_disposed || _currentBalloon is not null) return;
+        while (_balloons.TryDequeue(out var balloon))
+        {
+            _currentBalloon = balloon;
+            var data = CreateData(NifInfo);
+            data.InfoTitle = balloon.Title;
+            data.Info = balloon.Message;
+            data.TimeoutOrVersion = (uint)Math.Clamp(balloon.TimeoutMilliseconds, 10_000, 30_000);
+            data.InfoFlags = (uint)balloon.Icon;
+            if (ShellNotifyIcon(NimModify, ref data)) return;
+            _currentBalloon = null;
+        }
     }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        _balloons.Clear();
+        _currentBalloon = null;
         var data = CreateData(0);
         _ = ShellNotifyIcon(NimDelete, ref data);
         _window.RemoveHook(WindowProc);
@@ -90,9 +112,27 @@ internal sealed class NativeTrayIcon : IDisposable
 
     private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (message != CallbackMessage) return IntPtr.Zero;
+        if (_disposed || message != CallbackMessage) return IntPtr.Zero;
         var mouseMessage = unchecked((int)(long)lParam) & 0xffff;
-        if (mouseMessage == WmLButtonDoubleClick)
+        if (mouseMessage is NinBalloonUserClick or NinBalloonHide or NinBalloonTimeout)
+        {
+            var action = mouseMessage == NinBalloonUserClick ? _currentBalloon?.OnClick : null;
+            _currentBalloon = null;
+            handled = true;
+            _window.Dispatcher.BeginInvoke(async () =>
+            {
+                if (_disposed) return;
+                try
+                {
+                    if (action is not null) await action();
+                }
+                finally
+                {
+                    ShowNextBalloon();
+                }
+            });
+        }
+        else if (mouseMessage == WmLButtonDoubleClick)
         {
             DoubleClickAction?.Invoke();
             handled = true;
@@ -170,6 +210,9 @@ internal sealed class NativeTrayIcon : IDisposable
         Id = _id,
         Flags = flags
     };
+
+    private sealed record BalloonNotification(int TimeoutMilliseconds, string Title, string Message,
+        NativeTrayBalloonIcon Icon, Func<Task>? OnClick);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct NotifyIconData

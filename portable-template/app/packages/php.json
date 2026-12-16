@@ -11,18 +11,27 @@
   "pathDirectories": [],
   "releases": [
     {
-      "version": "8.5.12",
-      "url": "https://downloads.php.net/~windows/releases/php-8.5.12-Win32-vs17-x64.zip",
-      "sha256": "660f3ff6ccbdf60f9607ef54bdba85ee22a58d61fd3633b38a93d57fb7c3d184",
+      "version": "8.6.0",
+      "url": "https://downloads.php.net/~windows/releases/archives/php-8.6.0-Win32-vs18-x64.zip",
+      "sha256": "daf3639addc12197bfea7aff8797edc78939f5d8809e0cced49d899347c337b0",
       "archiveType": "zip",
       "fileName": null,
       "stripPrefix": null,
       "launchPath": null
     },
     {
-      "version": "8.4.27",
-      "url": "https://downloads.php.net/~windows/releases/php-8.4.27-Win32-vs17-x64.zip",
-      "sha256": "7902fe891ff4b035d431fd429a2ec1df193ba1f6fedba425d861790465c64e6b",
+      "version": "8.5.13",
+      "url": "https://downloads.php.net/~windows/releases/archives/php-8.5.13-Win32-vs17-x64.zip",
+      "sha256": "792fe1553895ee98f9bc3c9d50c539910f7d0066676a6523207ca91429d4d475",
+      "archiveType": "zip",
+      "fileName": null,
+      "stripPrefix": null,
+      "launchPath": null
+    },
+    {
+      "version": "8.4.28",
+      "url": "https://downloads.php.net/~windows/releases/archives/php-8.4.28-Win32-vs17-x64.zip",
+      "sha256": "59ccaa095d0f0c3fbb9f7e2bfd86713ebac032d5783cc22bc8934e2285629999",
       "archiveType": "zip",
       "fileName": null,
       "stripPrefix": null,

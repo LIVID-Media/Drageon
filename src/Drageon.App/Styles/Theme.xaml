@@ -107,10 +107,55 @@
     </Style>
     <Style x:Key="PageSubtitle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
-        <Setter Property="Margin" Value="0,0,0,24" />
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,0,0,18" />
+    </Style>
+    <Style x:Key="ModuleHeader" TargetType="HeaderedContentControl">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Margin" Value="0,0,14,18"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Border Width="44" Height="44" Margin="0,3,14,0" CornerRadius="12" VerticalAlignment="Top"
+                                Background="{StaticResource NavigationSelectedBrush}">
+                            <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"
+                                HorizontalAlignment="Center" FontFamily="Segoe Fluent Icons" FontSize="21" Foreground="{StaticResource AccentSecondaryBrush}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" FontSize="24"
+                                FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                            <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" FontSize="13"
+                                Margin="0,3,0,0" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="ModuleStatus" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="MaxHeight" Value="54"/>
+        <Setter Property="Margin" Value="0,0,14,0"/>
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
     </Style>
     <Style x:Key="MutedText" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+    </Style>
+    <Style x:Key="EmptyListHint" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="22"/>
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding HasItems}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="HintText" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
         <Setter Property="FontSize" Value="10" />
@@ -381,7 +426,7 @@
         <Setter Property="FontSize" Value="16" />
         <Setter Property="TextAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
-         <Setter Property="Margin" Value="0,2,6,0" />
+        <Setter Property="Margin" Value="0,2,6,0" />
     </Style>
     <Style x:Key="DashboardStopAllButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
         <Setter Property="Height" Value="42" />

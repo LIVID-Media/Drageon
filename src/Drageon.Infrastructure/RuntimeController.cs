@@ -74,9 +74,19 @@ public sealed class RuntimeController(
         var status = await processes.StartAsync(definition, cancellationToken).ConfigureAwait(false);
         if (status.State == ComponentState.Failed)
         {
+            var port = await DatabasePortAsync(componentId, version, cancellationToken).ConfigureAwait(false);
+            if (port is > 0 and <= 65535 && !PortDiagnostics.Available(port, true))
+                throw new InvalidOperationException($"{status.Error} {TF("webserver.portBusy", "Port {0} is unavailable.", port)}" + PortDiagnostics.Owner(port, true));
             throw new InvalidOperationException(status.Error);
         }
     }
+
+    private async Task<int> DatabasePortAsync(string componentId, string version, CancellationToken cancellationToken) =>
+        componentId == "mysql"
+            ? (await VersionedComponentConfiguration.LoadAsync(
+                paths, store, componentId, version, static () => new MySqlSettings(), cancellationToken).ConfigureAwait(false)).Port
+            : (await VersionedComponentConfiguration.LoadAsync(
+                paths, store, componentId, version, static () => new MariaDbSettings(), cancellationToken).ConfigureAwait(false)).Port;
 
     public async Task StopAsync(string componentId, CancellationToken cancellationToken = default)
     {
@@ -231,11 +241,7 @@ public sealed class RuntimeController(
         var admin = new[] { "mariadb-admin.exe", "mysqladmin.exe" }
             .Select(name => Path.Combine(binDirectory, name)).FirstOrDefault(File.Exists);
         if (admin is null) return false;
-        var port = componentId == "mysql"
-            ? (await VersionedComponentConfiguration.LoadAsync(
-                paths, store, componentId, version, static () => new MySqlSettings(), cancellationToken).ConfigureAwait(false)).Port
-            : (await VersionedComponentConfiguration.LoadAsync(
-                paths, store, componentId, version, static () => new MariaDbSettings(), cancellationToken).ConfigureAwait(false)).Port;
+        var port = await DatabasePortAsync(componentId, version, cancellationToken).ConfigureAwait(false);
         var displayName = DatabaseDisplayName(componentId);
         try
         {
@@ -262,5 +268,3 @@ public sealed class RuntimeController(
     private string TF(string key, string fallback, params object?[] arguments) =>
         string.Format(System.Globalization.CultureInfo.CurrentCulture, T(key, fallback), arguments);
 }
-
-

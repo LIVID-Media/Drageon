@@ -9,6 +9,8 @@ namespace Drageon.App.ViewModels;
 public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
 {
     private readonly AppServices _services;
+    private string _timeoutSeconds = "0";
+    public string TimeoutSeconds { get => _timeoutSeconds; set => Set(ref _timeoutSeconds, value); }
     private CronJobItemViewModel? _selectedJob;
     private Guid? _editingId;
     private DateTimeOffset? _lastRunAt;
@@ -45,7 +47,7 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
         RunNowCommand = new AsyncRelayCommand(_ => RunNowAsync());
         BrowseTargetCommand = new RelayCommand(_ => BrowseTarget(), _ => CanBrowseTarget);
         OpenOutputFolderCommand = new RelayCommand(_ => OpenOutputFolder());
-        PreviewOutputCommand = new RelayCommand(_ => PreviewOutput(), _ => CanPreviewOutput);
+        PreviewOutputCommand = new AsyncRelayCommand(_ => PreviewOutputAsync(), _ => CanPreviewOutput);
         _services.Cron.JobFinished += OnJobFinished;
         _ = RefreshAsync();
     }
@@ -59,7 +61,7 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
     public AsyncRelayCommand RunNowCommand { get; }
     public RelayCommand BrowseTargetCommand { get; }
     public RelayCommand OpenOutputFolderCommand { get; }
-    public RelayCommand PreviewOutputCommand { get; }
+    public AsyncRelayCommand PreviewOutputCommand { get; }
 
     public CronJobItemViewModel? SelectedJob
     {
@@ -141,6 +143,7 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
         Expression = "*/5 * * * *";
         Target = "";
         Arguments = "";
+        TimeoutSeconds = "0";
         Enabled = true;
         CatchUpMissedRun = false;
         Status = T("cron.status.configureNew");
@@ -155,6 +158,11 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
             return;
         }
 
+        if (!int.TryParse(TimeoutSeconds, out var seconds) || seconds is < 0 or > 86400)
+        {
+            Status = T("cron.timeoutInvalid");
+            return;
+        }
         var jobs = await ReadJobsAsync();
         var id = _editingId ?? Guid.NewGuid();
         var job = new ScheduledJob
@@ -165,6 +173,7 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
             Expression = Expression.Trim(),
             Target = Target.Trim(),
             Arguments = Arguments.Trim(),
+            TimeoutSeconds = seconds,
             Enabled = Enabled,
             CatchUpMissedRun = CatchUpMissedRun,
             LastRunAt = _lastRunAt
@@ -203,7 +212,8 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
             return;
         }
         Status = TF("cron.status.running", Name);
-        await _services.Cron.RunNowAsync(_editingId.Value);
+        try { await _services.Cron.RunNowAsync(_editingId.Value); }
+        catch (OperationCanceledException) when (!_services.Cron.IsRunning) { }
     }
 
     private void BrowseTarget()
@@ -216,6 +226,7 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
         Directory.CreateDirectory(initialDirectory);
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
+            AddToRecent = false,
             Title = T("cron.browseTitle"),
             InitialDirectory = initialDirectory,
             FileName = currentFile is null ? "" : Path.GetFileName(currentFile),
@@ -270,7 +281,20 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
         }
     }
 
-    private void PreviewOutput()
+    public static async Task<string> ReadPreviewAsync(string file)
+    {
+        const int limit = 256 * 1024;
+        await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, true);
+        var truncated = stream.Length > limit;
+        if (truncated) stream.Seek(-limit, SeekOrigin.End);
+        var bytes = new byte[Math.Min(limit, stream.Length)];
+        var read = await stream.ReadAtLeastAsync(bytes, bytes.Length, false);
+        int start = 0;
+        while (start < read && (bytes[start] & 0xC0) == 0x80) start++;
+        return (truncated ? "…\n" : "") + System.Text.Encoding.UTF8.GetString(bytes, start, read - start);
+    }
+
+    private async Task PreviewOutputAsync()
     {
         if (_editingId is null) return;
         var file = GetOutputFile(_editingId.Value);
@@ -286,7 +310,7 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
             {
                 DataContext = new CronOutputPreviewViewModel(
                     TF("cron.outputPreview.title", Name),
-                    File.ReadAllText(file)),
+                    await ReadPreviewAsync(file)),
                 Owner = System.Windows.Application.Current.MainWindow
             }.Show();
         }
@@ -308,6 +332,7 @@ public sealed class CronJobsViewModel : ViewModelBase, IRefreshable, IDisposable
         Expression = job.Expression;
         Target = job.Target;
         Arguments = job.Arguments;
+        TimeoutSeconds = job.TimeoutSeconds.ToString();
         Enabled = job.Enabled;
         CatchUpMissedRun = job.CatchUpMissedRun;
         PreviewOutputCommand.RaiseCanExecuteChanged();

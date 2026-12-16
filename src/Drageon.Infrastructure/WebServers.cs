@@ -27,8 +27,12 @@ public abstract class WebServerBase(IPortablePathService paths, JsonFileStore st
     {
         var active = await store.ReadAsync<Dictionary<string, string>>(paths.Resolve("app", "config", "packages.active.json"), token) ?? [];
         if (!active.ContainsKey(Id)) throw new InvalidOperationException(string.Format(T("runtime.noActiveVersion", "No active version for {0}."), Id));
-        foreach (var id in new[] { "php", "phpmyadmin", Id })
+        _routes = await ProjectPhp.ResolveAsync(Paths, Store, active.GetValueOrDefault("php"), token);
+        foreach (var id in new[] { "php", "phpmyadmin" })
             if (generators.TryGetValue(id, out var generator)) await generator.GenerateAsync(token);
+        if (generators[Id] is ApacheConfigGenerator apache) await apache.GenerateRoutesAsync(active[Id], _routes, token);
+        else if (generators[Id] is NginxConfigGenerator nginx) await nginx.GenerateRoutesAsync(_routes, token);
+        else await generators[Id].GenerateAsync(token);
         return active;
     }
 
@@ -48,6 +52,58 @@ public abstract class WebServerBase(IPortablePathService paths, JsonFileStore st
         };
     }
 
+    protected async Task WaitForPortAsync(string id, int port, CancellationToken token, bool connect)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        while (Running(id))
+        {
+            timeout.Token.ThrowIfCancellationRequested();
+            if (!connect && IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
+                .Any(endpoint => endpoint.Port == port && IPAddress.IsLoopback(endpoint.Address))) return;
+            try
+            {
+                if (!connect)
+                {
+                    await Task.Delay(100, timeout.Token);
+                    continue;
+                }
+                using var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+                return;
+            }
+            catch (SocketException) { await Task.Delay(100, timeout.Token); }
+        }
+        throw new InvalidOperationException(T("webserver.processExited", "Server process exited during startup."));
+    }
+
+    private List<ProjectPhp> _routes = [];
+    private readonly List<string> _workers = [];
+
+    protected async Task StartWorkersAsync(CancellationToken token)
+    {
+        foreach (var route in _routes.Where(r => r.Port > 0).DistinctBy(r => r.Port))
+        {
+            var id = $"{Id}-php-{route.Version}";
+            var root = Paths.Resolve("bin", "php", route.Version);
+            var ini = await new PhpConfigGenerator(Paths, Store).GenerateForVersionAsync(route.Version, token);
+            var env = PhpEnvironment(route.Version);
+            env["PHP_FCGI_MAX_REQUESTS"] = "0";
+            _workers.Add(id);
+            await StartProcessAsync(new(id, Path.Combine(root, "php-cgi.exe"),
+                $"-c \"{ini}\" -d opcache.enable=0 -b 127.0.0.1:{route.Port}", root,
+                Paths.Resolve("app", "var", "logs", "php", $"{id}.log"), env), token);
+            await WaitForPortAsync(id, route.Port, token, connect: false);
+        }
+    }
+
+    protected async Task StopWorkersAsync()
+    {
+        foreach (var id in _workers)
+            await Processes.StopAsync(id, TimeSpan.FromSeconds(8), CancellationToken.None);
+        _workers.Clear();
+    }
+
     protected async Task CheckPortsAsync(int httpPort, CancellationToken token)
     {
         var hosts = await new VirtualHostStore(paths, store).ReadAsync(token);
@@ -59,7 +115,7 @@ public abstract class WebServerBase(IPortablePathService paths, JsonFileStore st
         if (port is < 1 or > 65535) throw new InvalidOperationException(T("settings.error.ports", "Invalid port."));
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
         try { socket.Bind(new IPEndPoint(address, port)); }
-        catch (SocketException ex) { throw new InvalidOperationException(string.Format(T("webserver.portBusy", "Port {0} is unavailable."), port), ex); }
+        catch (SocketException ex) { throw new InvalidOperationException(string.Format(T("webserver.portBusy", "Port {0} is unavailable."), port) + PortDiagnostics.Owner(port, IPAddress.IsLoopback(address)), ex); }
     }
 
     protected async Task StartProcessAsync(ProcessDefinition definition, CancellationToken token)
@@ -97,9 +153,15 @@ public sealed class ApacheWebServer(IPortablePathService paths, JsonFileStore st
 {
     public override string Id => "apache";
     public override string DisplayName => "Apache";
+    public override async Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        await base.StopAsync(cancellationToken);
+        await StopWorkersAsync();
+    }
     public override async Task StartAsync(CancellationToken cancellationToken = default)
     {
         if (Running(Id)) return;
+        await StopWorkersAsync();
         var active = await PrepareAsync(cancellationToken);
         var version = active[Id];
         var settings = await Store.ReadAsync<AppSettings>(Paths.Resolve("app", "config", "settings.json"), cancellationToken) ?? new();
@@ -109,7 +171,7 @@ public sealed class ApacheWebServer(IPortablePathService paths, JsonFileStore st
             Paths.Resolve("bin", Id, version), Paths.Resolve("app", "var", "logs", Id, "console.log"),
             active.TryGetValue("php", out var php) ? PhpEnvironment(php) : null);
         await RunToolAsync(definition, "-t", cancellationToken);
-        try { await StartProcessAsync(definition, cancellationToken); }
+        try { await StartWorkersAsync(cancellationToken); await StartProcessAsync(definition, cancellationToken); }
         catch { await StopAsync(CancellationToken.None); throw; }
     }
 }
@@ -157,6 +219,7 @@ public sealed class NginxWebServer(IPortablePathService paths, JsonFileStore sto
                 $"-c \"{PhpVersionConfiguration.GetIniPath(Paths, php)}\" -d opcache.enable=0 -b 127.0.0.1:{settings.FastCgiPort}", phpRoot,
                 Paths.Resolve("app", "var", "logs", "php", "fastcgi.log"), env), cancellationToken);
             await WaitForPortAsync(FastCgiId, settings.FastCgiPort, cancellationToken, connect: false);
+            await StartWorkersAsync(cancellationToken);
             await StartProcessAsync(_definition, cancellationToken);
             await WaitForPortAsync(Id, settings.HttpPort, cancellationToken, connect: true);
             _monitor = new();
@@ -195,33 +258,9 @@ public sealed class NginxWebServer(IPortablePathService paths, JsonFileStore sto
         {
             // Windows php-cgi has no graceful control command. Drain Nginx first, then terminate only our child.
             await Processes.StopAsync(FastCgiId, TimeSpan.FromSeconds(8), CancellationToken.None);
+            await StopWorkersAsync();
             _definition = null;
         }
-    }
-
-    private async Task WaitForPortAsync(string id, int port, CancellationToken token, bool connect)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(10));
-        while (Running(id))
-        {
-            timeout.Token.ThrowIfCancellationRequested();
-            if (!connect && IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
-                .Any(endpoint => endpoint.Port == port && IPAddress.IsLoopback(endpoint.Address))) return;
-            try
-            {
-                if (!connect)
-                {
-                    await Task.Delay(100, timeout.Token);
-                    continue;
-                }
-                using var client = new TcpClient();
-                await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
-                return;
-            }
-            catch (SocketException) { await Task.Delay(100, timeout.Token); }
-        }
-        throw new InvalidOperationException(T("webserver.processExited", "Server process exited during startup."));
     }
 
     private async Task MonitorAsync(CancellationToken token)

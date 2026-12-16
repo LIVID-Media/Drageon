@@ -14,11 +14,13 @@ public sealed class CronScheduler(
     private readonly string _jobsPath = paths.Resolve("app", "config", "cronjobs.json");
     private readonly SemaphoreSlim _fileGate = new(1, 1);
     private readonly SemaphoreSlim _missedJobsGate = new(1, 1);
-    private readonly ConcurrentDictionary<Guid, byte> _runningJobs = new();
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource> _runningJobs = new();
     private HashSet<Guid> _missedJobIds = [];
     private volatile bool _missedJobsHandled;
     private CancellationTokenSource? _lifetime;
     private Task? _loop;
+    private sealed record Schedule(DateTime Modified, long Size, IReadOnlyList<ScheduledJob> Jobs);
+    private volatile Schedule? _schedule;
 
     public event EventHandler<CronJobRunResult>? JobFinished;
     public bool IsRunning => _lifetime is { IsCancellationRequested: false };
@@ -53,6 +55,7 @@ public sealed class CronScheduler(
 
     public Task ReloadAsync(CancellationToken cancellationToken = default)
     {
+        _schedule = null;
         logs.Write("Cron", T("scheduler.reloaded", "Cronjob-Konfiguration neu geladen."));
         return Task.CompletedTask;
     }
@@ -72,6 +75,7 @@ public sealed class CronScheduler(
         {
             try { await _loop.ConfigureAwait(false); } catch (OperationCanceledException) { }
         }
+        await Task.WhenAll(_runningJobs.Values.Select(job => job.Task)).ConfigureAwait(false);
         _lifetime.Dispose();
         _lifetime = null;
         logs.Write("Cron", T("scheduler.stopped", "Interner Scheduler beendet."));
@@ -79,11 +83,22 @@ public sealed class CronScheduler(
 
     private async Task RunLoopAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
-        await RunDueJobsAsync(DateTimeOffset.Now, cancellationToken).ConfigureAwait(false);
-        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        while (!cancellationToken.IsCancellationRequested)
         {
-            await RunDueJobsAsync(DateTimeOffset.Now, cancellationToken).ConfigureAwait(false);
+            var now = DateTimeOffset.Now;
+            try
+            {
+                await RunDueJobsAsync(now, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                // A portable drive or manually edited schedule may be temporarily unavailable.
+                logs.Write("Cron", ex.Message, LogSeverity.Warning);
+            }
+            var next = now.AddTicks(TimeSpan.TicksPerMinute - now.Ticks % TimeSpan.TicksPerMinute);
+            var delay = next - DateTimeOffset.Now;
+            if (delay > TimeSpan.Zero)
+                await Task.Delay(delay > TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : delay, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -123,13 +138,27 @@ public sealed class CronScheduler(
 
     private async Task ExecuteJobAsync(ScheduledJob job, CancellationToken cancellationToken)
     {
-        if (!_runningJobs.TryAdd(job.Id, 0)) return;
+        using var linked = _lifetime is { } lifetime && lifetime.Token != cancellationToken
+            ? CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, cancellationToken) : null;
+        cancellationToken = linked?.Token ?? cancellationToken;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_runningJobs.TryAdd(job.Id, completion)) return;
+        var caller = cancellationToken;
+        using var timeout = job.TimeoutSeconds is > 0 and <= 86400
+            ? CancellationTokenSource.CreateLinkedTokenSource(caller) : null;
+        if (timeout is not null)
+        {
+            timeout.CancelAfter(TimeSpan.FromSeconds(job.TimeoutSeconds));
+            cancellationToken = timeout.Token;
+        }
         var success = false;
         var message = T("scheduler.executed", "Ausgeführt.");
         try
         {
             logs.Write("Cron", TF("scheduler.starting", "Starte '{0}' ({1}).", job.Name, job.Type));
-            var output = job.Type switch
+            if (job.TimeoutSeconds is < 0 or > 86400)
+                throw new InvalidDataException(T("cron.timeoutInvalid", "Zeitlimit in Sekunden: 0–86400."));
+            (success, message) = job.Type switch
             {
                 ScheduledJobType.PhpScript => await RunPhpAsync(job, cancellationToken).ConfigureAwait(false),
                 ScheduledJobType.Url => await RunUrlAsync(job, cancellationToken).ConfigureAwait(false),
@@ -137,9 +166,19 @@ public sealed class CronScheduler(
                 ScheduledJobType.Command => await RunCommandAsync(job, cancellationToken).ConfigureAwait(false),
                 _ => throw new NotSupportedException(TF("scheduler.typeUnsupported", "Cronjob-Typ {0} wird nicht unterstützt.", job.Type))
             };
-            message = await StoreOutputAsync(job, output, CancellationToken.None).ConfigureAwait(false);
-            success = true;
+            if (!success)
+            {
+                logs.Write("Cron", TF("scheduler.failed", "'{0}' fehlgeschlagen: {1}", job.Name, message), LogSeverity.Error);
+                return;
+            }
             logs.Write("Cron", TF("scheduler.success", "'{0}' erfolgreich: {1}", job.Name, message));
+        }
+        catch (OperationCanceledException) when (caller.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (timeout?.IsCancellationRequested == true)
+        {
+            message = TF("cron.timedOut", "Zeitlimit von {0} s überschritten.", job.TimeoutSeconds);
+            await StoreOutputAsync(job, message, CancellationToken.None).ConfigureAwait(false);
+            logs.Write("Cron", $"{job.Name}: {message}", LogSeverity.Error);
         }
         catch (Exception exception)
         {
@@ -148,10 +187,18 @@ public sealed class CronScheduler(
         }
         finally
         {
-            _runningJobs.TryRemove(job.Id, out _);
             var finished = DateTimeOffset.Now;
-            await UpdateLastRunAsync(job.Id, finished, CancellationToken.None).ConfigureAwait(false);
-            JobFinished?.Invoke(this, new CronJobRunResult(job.Id, job.Name, finished, success, message));
+            try
+            {
+                if (!caller.IsCancellationRequested)
+                    await UpdateLastRunAsync(job.Id, finished, CancellationToken.None).ConfigureAwait(false);
+            }
+            finally
+            {
+                _runningJobs.TryRemove(job.Id, out _);
+                completion.TrySetResult();
+            }
+            if (!caller.IsCancellationRequested) JobFinished?.Invoke(this, new CronJobRunResult(job.Id, job.Name, finished, success, message));
         }
     }
 
@@ -189,7 +236,7 @@ public sealed class CronScheduler(
         }
     }
 
-    private async Task<string> RunPhpAsync(ScheduledJob job, CancellationToken cancellationToken)
+    private async Task<(bool, string)> RunPhpAsync(ScheduledJob job, CancellationToken cancellationToken)
     {
         var active = await ReadActiveAsync(cancellationToken).ConfigureAwait(false);
         if (!active.TryGetValue("php", out var version)) throw new InvalidOperationException(T("scheduler.phpMissing", "Keine PHP-Version aktiviert."));
@@ -201,35 +248,35 @@ public sealed class CronScheduler(
             ["PATH"] = phpRoot + Path.PathSeparator + currentPath,
             ["PHPRC"] = PhpVersionConfiguration.GetGeneratedDirectory(paths, version)
         };
-        return await RunProcessAsync(
+        return await RunProcessAsync(job,
             executable,
             $"\"{ResolvePortableTarget(job.Target)}\" {job.Arguments}".Trim(),
             cancellationToken,
             environment).ConfigureAwait(false);
     }
 
-    private static async Task<string> RunUrlAsync(ScheduledJob job, CancellationToken cancellationToken)
+    private async Task<(bool, string)> RunUrlAsync(ScheduledJob job, CancellationToken cancellationToken)
     {
-        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        using var client = new HttpClient { Timeout = job.TimeoutSeconds > 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromMinutes(5) };
         using var response = await client.GetAsync(job.Target, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        return $"HTTP {(int)response.StatusCode}";
+        return (true, await StoreOutputAsync(job, $"HTTP {(int)response.StatusCode}", cancellationToken).ConfigureAwait(false));
     }
 
-    private async Task<string> RunCurlAsync(ScheduledJob job, CancellationToken cancellationToken)
+    private async Task<(bool, string)> RunCurlAsync(ScheduledJob job, CancellationToken cancellationToken)
     {
         var active = await ReadActiveAsync(cancellationToken).ConfigureAwait(false);
         if (!active.TryGetValue("curl", out var version)) throw new InvalidOperationException(T("scheduler.curlMissing", "Keine cURL-Version aktiviert."));
         var directory = paths.Resolve("bin", "curl", version);
         var executable = Directory.EnumerateFiles(directory, "curl.exe", SearchOption.AllDirectories).FirstOrDefault()
             ?? throw new FileNotFoundException(T("scheduler.curlExecutableMissing", "curl.exe wurde in der aktiven cURL-Version nicht gefunden."));
-        return await RunProcessAsync(executable, $"{job.Arguments} \"{job.Target}\"".Trim(), cancellationToken).ConfigureAwait(false);
+        return await RunProcessAsync(job, executable, $"{job.Arguments} \"{job.Target}\"".Trim(), cancellationToken).ConfigureAwait(false);
     }
 
-    private Task<string> RunCommandAsync(ScheduledJob job, CancellationToken cancellationToken) =>
-        RunProcessAsync(ResolvePortableTarget(job.Target), job.Arguments, cancellationToken);
+    private Task<(bool, string)> RunCommandAsync(ScheduledJob job, CancellationToken cancellationToken) =>
+        RunProcessAsync(job, ResolvePortableTarget(job.Target), job.Arguments, cancellationToken);
 
-    private async Task<string> RunProcessAsync(
+    private async Task<(bool, string)> RunProcessAsync(ScheduledJob job,
         string executable,
         string arguments,
         CancellationToken cancellationToken,
@@ -250,14 +297,76 @@ public sealed class CronScheduler(
         {
             foreach (var variable in environment) info.Environment[variable.Key] = variable.Value;
         }
+        var directory = paths.Resolve("app", "var", "logs", "cron");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, $"{job.Id:N}.log");
+        var temp = path + "." + Guid.NewGuid().ToString("N");
         using var process = Process.Start(info) ?? throw new InvalidOperationException(T("scheduler.processStartFailed", "Cronjob-Prozess konnte nicht gestartet werden."));
-        var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        var output = (await outputTask.ConfigureAwait(false)).Trim();
-        var error = (await errorTask.ConfigureAwait(false)).Trim();
-        if (process.ExitCode != 0) throw new InvalidOperationException(error.Length > 0 ? error : $"Exitcode {process.ExitCode}");
-        return output.Length > 0 ? output : "Exitcode 0";
+        using var registration = cancellationToken.Register(() =>
+        {
+            try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        });
+        try
+        {
+            var stdout = PumpAsync(process.StandardOutput, temp);
+            var stderr = PumpAsync(process.StandardError, temp + ".err");
+            await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(cancellationToken)).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var ok = process.ExitCode == 0;
+            var (length, preview) = await (ok ? stdout : stderr).ConfigureAwait(false);
+            if (length <= InlineOutputLimit)
+            {
+                var value = preview.Trim();
+                if (value.Length == 0) value = $"Exitcode {process.ExitCode}";
+                return (ok, await StoreOutputAsync(job, value, cancellationToken).ConfigureAwait(false));
+            }
+            File.Move(ok ? temp : temp + ".err", path, true);
+            return (ok, TF("scheduler.outputSaved", "Ausgabe mit {0} Zeichen wurde gespeichert: {1}",
+                length, $"app/var/logs/cron/{job.Id:N}.log"));
+        }
+        finally
+        {
+            File.Delete(temp);
+            File.Delete(temp + ".err");
+        }
+
+        async Task<(long, string)> PumpAsync(StreamReader reader, string destination)
+        {
+            var buffer = new char[16384];
+            long length = 0;
+            var preview = new System.Text.StringBuilder(InlineOutputLimit);
+            StreamWriter? writer = null;
+            try
+            {
+                int count;
+                while ((count = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    length += count;
+                    if (writer is null && length <= InlineOutputLimit)
+                    {
+                        preview.Append(buffer, 0, count);
+                        continue;
+                    }
+                    if (writer is null)
+                    {
+                        writer = new StreamWriter(destination, false, new System.Text.UTF8Encoding(false), 16384);
+                        await writer.WriteAsync($"[{DateTimeOffset.Now:O}] {job.Name}{Environment.NewLine}{Environment.NewLine}{preview}").ConfigureAwait(false);
+                    }
+                    await writer.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                }
+                return (length, preview.ToString());
+            }
+            catch
+            {
+                // A failed disk write must not leave the child blocked on a full pipe.
+                try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                throw;
+            }
+            finally
+            {
+                if (writer is not null) await writer.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 
     private string ResolvePortableTarget(string target)
@@ -266,8 +375,17 @@ public sealed class CronScheduler(
         return paths.Resolve(target.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries));
     }
 
-    private async Task<IReadOnlyList<ScheduledJob>> ReadJobsAsync(CancellationToken cancellationToken) =>
-        await store.ReadAsync<List<ScheduledJob>>(_jobsPath, cancellationToken).ConfigureAwait(false) ?? [];
+    private async Task<IReadOnlyList<ScheduledJob>> ReadJobsAsync(CancellationToken cancellationToken)
+    {
+        var file = new FileInfo(_jobsPath);
+        if (!file.Exists) { _schedule = null; return []; }
+        var cached = _schedule;
+        if (cached is not null && cached.Modified == file.LastWriteTimeUtc && cached.Size == file.Length)
+            return cached.Jobs;
+        var jobs = await store.ReadAsync<List<ScheduledJob>>(_jobsPath, cancellationToken).ConfigureAwait(false) ?? [];
+        _schedule = new(file.LastWriteTimeUtc, file.Length, jobs);
+        return jobs;
+    }
 
     private async Task<Dictionary<string, string>> ReadActiveAsync(CancellationToken cancellationToken) =>
         await store.ReadAsync<Dictionary<string, string>>(paths.Resolve("app", "config", "packages.active.json"), cancellationToken).ConfigureAwait(false) ?? [];
@@ -280,6 +398,7 @@ public sealed class CronScheduler(
             var jobs = (await store.ReadAsync<List<ScheduledJob>>(_jobsPath, cancellationToken).ConfigureAwait(false) ?? [])
                 .Select(job => job.Id == id ? job with { LastRunAt = finished } : job).ToList();
             await store.WriteAsync(_jobsPath, jobs, cancellationToken).ConfigureAwait(false);
+            _schedule = null;
         }
         finally
         {

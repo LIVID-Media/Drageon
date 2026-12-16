@@ -79,6 +79,7 @@ public interface IProjectDiscoveryService
 {
     Task<IReadOnlyList<LocalProject>> GetProjectsAsync(CancellationToken cancellationToken = default);
     Task SetFavoriteAsync(string projectId, bool isFavorite, CancellationToken cancellationToken = default);
+    Task SetDetailsAsync(string projectPath, string? projectName, string? databaseName, CancellationToken cancellationToken = default);
     Task SetNameAsync(string projectPath, string? projectName, CancellationToken cancellationToken = default);
     Task SetDatabaseAsync(string projectPath, string? databaseName, CancellationToken cancellationToken = default);
     Task SetVirtualHostAsync(string projectPath, string? virtualHost, CancellationToken cancellationToken = default);
@@ -144,5 +145,7 @@ public interface ISmtpCatcher : IAsyncDisposable
     int Port { get; }
     Task StartAsync(CancellationToken cancellationToken = default);
     Task StopAsync(CancellationToken cancellationToken = default);
+    Task<CapturedMailMessage?> LoadMessageAsync(CapturedMailMessage item, CancellationToken token = default)
+        => Task.FromResult<CapturedMailMessage?>(item);
     Task<IReadOnlyList<CapturedMailMessage>> GetMessagesAsync(CancellationToken cancellationToken = default);
 }

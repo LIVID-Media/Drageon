@@ -34,6 +34,20 @@ public sealed class DashboardViewModel : ViewModelBase, IRefreshable, IDisposabl
         OpenWwwCommand = new RelayCommand(_ => OpenFolder(_services.Paths.Resolve("www")));
         OpenLocalhostCommand = new RelayCommand(_ => OpenUrl(GetLocalUrl()));
         OpenPhpMyAdminCommand = new RelayCommand(_ => OpenUrl(GetLocalUrl(_phpMyAdminPath)));
+        ProfileCommand = new AsyncRelayCommand(async item =>
+        {
+            if (item is not LocalProject project) return;
+            var dialog = new ProjectProfileWindow(_services, project.Name, project.RelativePath, project.DatabaseName)
+            {
+                Owner = System.Windows.Application.Current.MainWindow
+            };
+            if (dialog.ShowDialog() == true) await RefreshAsync();
+        });
+        PhpSettingsCommand = new RelayCommand(_ => new PhpSettingsWindow
+        {
+            DataContext = new PhpViewModel(_services),
+            Owner = System.Windows.Application.Current.MainWindow
+        }.ShowDialog());
         OpenPowerShellCommand = new AsyncRelayCommand(OpenPowerShellAsync);
         OpenProjectCommand = new RelayCommand(OpenProject, static parameter => parameter is LocalProject);
         OpenProjectFolderCommand = new RelayCommand(OpenProjectFolder, static parameter => parameter is LocalProject);
@@ -42,7 +56,7 @@ public sealed class DashboardViewModel : ViewModelBase, IRefreshable, IDisposabl
     }
 
     public ObservableCollection<ComponentCardViewModel> Components { get; }
-    public ObservableCollection<LocalProject> FavoriteProjects { get; } = [];
+    public ObservableCollection<FavoriteProject> FavoriteProjects { get; } = [];
     public AsyncRelayCommand StartAllCommand { get; }
     public AsyncRelayCommand StopAllCommand { get; }
     public AsyncRelayCommand StopComponentCommand { get; }
@@ -51,6 +65,8 @@ public sealed class DashboardViewModel : ViewModelBase, IRefreshable, IDisposabl
     public RelayCommand OpenWwwCommand { get; }
     public RelayCommand OpenLocalhostCommand { get; }
     public RelayCommand OpenPhpMyAdminCommand { get; }
+    public RelayCommand PhpSettingsCommand { get; }
+    public AsyncRelayCommand ProfileCommand { get; }
     public AsyncRelayCommand OpenPowerShellCommand { get; }
     public RelayCommand OpenProjectCommand { get; }
     public RelayCommand OpenProjectFolderCommand { get; }
@@ -165,8 +181,9 @@ public sealed class DashboardViewModel : ViewModelBase, IRefreshable, IDisposabl
         Raise(nameof(StartingServersVisibility));
         Raise(nameof(StoppingServersVisibility));
         var projects = await _services.Projects.GetProjectsAsync();
+        var labels = await _services.Profiles.LabelsAsync();
         FavoriteProjects.Clear();
-        foreach (var project in projects.Where(static item => item.IsFavorite)) FavoriteProjects.Add(project);
+        foreach (var project in projects.Where(static item => item.IsFavorite)) FavoriteProjects.Add(new FavoriteProject(project, project.DatabaseName != null || labels.ContainsKey(project.RelativePath)));
         Raise(nameof(EmptyFavoriteProjectsVisibility));
         var webServer = _services.WebServers.Get(_services.Settings.Current.WebServer);
         Components[0].UpdateIdentity(webServer.DisplayName, T("component.webserver.description"), webServer.Id,
@@ -354,7 +371,7 @@ public sealed class ComponentCardViewModel(string name, string description, stri
             if (Set(ref _version, value)) Raise(nameof(VersionText));
         }
     }
-    public string VersionText => string.Format(System.Globalization.CultureInfo.CurrentCulture, Localization.Get("component.versionFormat"), Version);
+    public string VersionText => Version == Localization.Get("state.notInstalled") ? Version : string.Format(System.Globalization.CultureInfo.CurrentCulture, Localization.Get("component.versionFormat"), Version);
 
     public void UpdateIdentity(string name, string description, string id, string? packageId = null,
         bool isRuntimeComponent = false, bool isProcessBacked = false)
@@ -389,4 +406,4 @@ public sealed class ComponentCardViewModel(string name, string description, stri
     }
 }
 
-
+public sealed record FavoriteProject(LocalProject Project, bool HasProfile);

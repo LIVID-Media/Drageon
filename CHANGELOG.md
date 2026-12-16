@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.2.0
+
+- Compress the portable build by default and publish to a versioned directory. Use `-Uncompressed` for comparison builds.
+- Select PHP per project for Apache, Nginx and project PowerShell sessions. Keep shared package versions unchanged.
+- Display PHP overrides on the localhost project cards and mark the default PHP version in Components.
+- Combine the project display name, PHP, database assignment and PowerShell variables under the project settings gear.
+- Restore the previous navigation spacing, color palette and footer and fix search field clipping.
+- Search projects with Ctrl+F and clear the filter with Esc.
+- Open php.ini settings from the dashboard and apply validated presets.
+- Align headers, actions and status messages across all ten modules and improve small-window layouts.
+
+## 1.1.5
+
+- Load native WPF libraries directly from `app/runtime/`. The only file at the top level is `Drageon.exe`. No DLL search path changes or temporary extraction are needed.
+- Rotate Drageon runtime and captured process logs at 5 MiB by default, keeping three files per log including the active file.
+- Add on-demand storage usage and confirmed cleanup of stale package downloads and extraction folders.
+- Optionally remove expired test messages and attachments at startup. Retention is disabled by default.
+- Add per-job time limits and report timeouts in the job result and log.
+- Diagnose occupied IPv4 ports with process names and PIDs where available and suggest alternative ports in Settings.
+
+## 1.1.4
+
+- Cache mail summaries, load message bodies on selection and share overlapping inbox scans.
+- Batch application and process logs, bound the UI queue and flush on errors and shutdown.
+- Stream cron output to portable files, show the last 256 KiB asynchronously and clean up cancelled jobs.
+- Schedule checks at minute boundaries and reuse unchanged cron configuration.
+- Ship native WPF libraries alongside the executable to avoid bundle extraction. Keep the five DLLs with Drageon.exe.
+- Stop publishing Windows Jump List tasks and exclude file and folder selections from recent items. Tray commands remain available.
+- Add an optional `-Compact` build and local performance regression tests.
+
+## 1.1.3
+
+- Fixed the tray tooltip to display the app name.
+- Mail notifications now open the app and select the corresponding message.
+- Cron job notifications now open the Cron Jobs page.
+
 ## 1.1.2
 
 This release fixes a database recovery issue and updates some default packages.

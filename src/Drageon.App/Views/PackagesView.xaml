@@ -5,11 +5,9 @@
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid>
-            <StackPanel>
-                <TextBlock Text="{local:Loc Key=packages.title}" Style="{StaticResource PageTitle}" />
-                <TextBlock Text="{local:Loc Key=packages.subtitle}" Style="{StaticResource PageSubtitle}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <HeaderedContentControl Style="{StaticResource ModuleHeader}" Tag="&#xE71D;" Header="{local:Loc Key=packages.title}" Content="{local:Loc Key=packages.subtitle}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                 <Button Content="&#xE710;" ToolTip="{local:Loc Key=common.new}" Command="{Binding NewManifestCommand}" Style="{StaticResource IconButton}" Margin="0,0,8,0" />
                 <Button Content="&#xE72C;" ToolTip="{local:Loc Key=common.refresh}" Command="{Binding RefreshCommand}" Style="{StaticResource IconButton}" />
             </StackPanel>
@@ -92,6 +90,6 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock Grid.Row="2" Text="{Binding Status}" Foreground="{StaticResource MutedTextBrush}" Margin="0,14,0,0" />
+        <TextBlock Grid.Row="2" Text="{Binding Status}" Style="{StaticResource ModuleStatus}" Margin="0,14,0,0" />
     </Grid>
 </UserControl>

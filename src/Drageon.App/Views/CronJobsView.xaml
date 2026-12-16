@@ -5,21 +5,22 @@
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid>
-            <StackPanel>
-                <TextBlock Text="{local:Loc Key=cron.title}" Style="{StaticResource PageTitle}" />
-                <TextBlock Text="{local:Loc Key=cron.subtitle}" Style="{StaticResource PageSubtitle}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <HeaderedContentControl Style="{StaticResource ModuleHeader}" Tag="&#xE823;" Header="{local:Loc Key=cron.title}" Content="{local:Loc Key=cron.subtitle}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                 <Button Content="&#xE710;" ToolTip="{local:Loc Key=common.new}" Command="{Binding NewCommand}" Style="{StaticResource IconButton}" Margin="0,0,8,0" />
                 <Button Content="&#xE72C;" ToolTip="{local:Loc Key=common.refresh}" Command="{Binding RefreshCommand}" Style="{StaticResource IconButton}" />
             </StackPanel>
         </Grid>
         <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="280" /><ColumnDefinition Width="14" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="0.37*" MinWidth="210" MaxWidth="310" /><ColumnDefinition Width="14" /><ColumnDefinition Width="0.63*" /></Grid.ColumnDefinitions>
             <Border Style="{StaticResource Card}" Padding="8">
-                <ListBox ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}" Background="Transparent" BorderThickness="0">
+                <Grid>
+                <ListBox x:Name="ModuleList" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}" Style="{StaticResource TransparentListBox}">
                     <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /><TextBlock Text="{Binding Details}" Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,3,0,0" /><TextBlock Text="{Binding LastRun}" Foreground="{StaticResource MutedTextBrush}" FontSize="10" Margin="0,2,0,0" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
                 </ListBox>
+                <TextBlock Style="{StaticResource EmptyListHint}" DataContext="{Binding ElementName=ModuleList}" Text="{local:Loc Key=profile.empty.cron}"/>
+                </Grid>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource Card}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -38,9 +39,14 @@
                                 <StackPanel Grid.Column="6"><TextBlock Text="{local:Loc Key=cron.month}" FontSize="11" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,4" /><TextBox Text="{Binding Month, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" /></StackPanel>
                                 <StackPanel Grid.Column="8"><TextBlock Text="{local:Loc Key=cron.weekday}" FontSize="11" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,4" /><TextBox Text="{Binding DayOfWeek, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" /></StackPanel>
                             </Grid>
-                            <TextBlock Text="{local:Loc Key=cron.syntaxHint}" Foreground="{StaticResource MutedTextBrush}" FontSize="10" Margin="0,5,0,0" />
+                            <TextBlock Text="{local:Loc Key=cron.syntaxHint}" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" FontSize="10" Margin="0,5,0,0" />
                         </StackPanel>
-                        <StackPanel Grid.Row="2" Margin="0,14,0,0"><TextBlock Text="{local:Loc Key=cron.expression}" Margin="0,0,0,5" /><TextBox Text="{Binding Expression, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" /><TextBlock Text="{local:Loc Key=cron.expressionFields}" Foreground="{StaticResource MutedTextBrush}" FontSize="10" Margin="0,4,0,0" /></StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,14,0,0">
+                            <TextBlock Text="{local:Loc Key=cron.timeout}" Margin="0,0,0,5" />
+                            <TextBox Text="{Binding TimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" />
+                            <TextBlock Text="{local:Loc Key=cron.timeoutHint}" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" FontSize="10" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Margin="0,14,0,0"><TextBlock Text="{local:Loc Key=cron.expression}" Margin="0,0,0,5" /><TextBox Text="{Binding Expression, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" /><TextBlock Text="{local:Loc Key=cron.expressionFields}" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" FontSize="10" Margin="0,4,0,0" /></StackPanel>
                         <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,14,0,0">
                             <TextBlock Text="{local:Loc Key=cron.target}" Margin="0,0,0,5" />
                             <Grid>
@@ -67,7 +73,7 @@
                 <ColumnDefinition />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding Status}" Style="{StaticResource ModuleStatus}"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="&#xE838;" ToolTip="{local:Loc Key=cron.action.openOutputFolder}" Command="{Binding OpenOutputFolderCommand}" Style="{StaticResource FooterIconButton}" Margin="0,0,8,0" />
                 <Button Content="&#xE8A7;" ToolTip="{local:Loc Key=cron.action.previewOutput}" Command="{Binding PreviewOutputCommand}" Style="{StaticResource FooterIconButton}" Margin="0,0,8,0" />

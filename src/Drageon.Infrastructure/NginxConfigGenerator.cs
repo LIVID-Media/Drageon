@@ -7,7 +7,9 @@ public sealed class NginxConfigGenerator(IPortablePathService paths, JsonFileSto
     : ConfigGeneratorBase(paths, store), IConfigGenerator
 {
     public string ComponentId => "nginx";
-    public async Task<string> GenerateAsync(CancellationToken cancellationToken = default)
+    public Task<string> GenerateAsync(CancellationToken cancellationToken = default) => GenerateRoutesAsync([], cancellationToken);
+
+    internal async Task<string> GenerateRoutesAsync(List<ProjectPhp> routes, CancellationToken cancellationToken)
     {
         var version = await GetActiveVersionAsync(ComponentId, cancellationToken)
             ?? throw new InvalidOperationException("No active Nginx version.");
@@ -49,10 +51,11 @@ public sealed class NginxConfigGenerator(IPortablePathService paths, JsonFileSto
         await File.WriteAllTextAsync(output, builder.ToString(), Utf8WithoutBom, cancellationToken);
         return output;
 
-        void AppendFastCgi(string scriptFilename = "$document_root$fastcgi_script_name", string? scriptName = null)
+        void AppendFastCgi(string scriptFilename = "$document_root$fastcgi_script_name", string? scriptName = null, int? phpPort = null)
         {
+            if (phpPort == 0) { builder.AppendLine("return 503;"); return; }
             builder.AppendLine($"include {Quote(Path.Combine(nginxRoot, "conf", "fastcgi_params"))};")
-                .AppendLine($"fastcgi_pass 127.0.0.1:{settings.FastCgiPort};")
+                .AppendLine($"fastcgi_pass 127.0.0.1:{phpPort ?? settings.FastCgiPort};")
                 .AppendLine($"fastcgi_param SCRIPT_FILENAME {scriptFilename};");
             if (scriptName is not null) builder.AppendLine($"fastcgi_param SCRIPT_NAME {scriptName};");
             builder
@@ -79,8 +82,24 @@ public sealed class NginxConfigGenerator(IPortablePathService paths, JsonFileSto
                 AppendFastCgi(pmaScriptPath, "/phpmyadmin/$pma_script");
                 builder.AppendLine("} }");
             }
+            int? hostPort = null;
+            foreach (var route in routes)
+            {
+                var relative = Path.GetRelativePath(root, route.Directory);
+                if (Path.IsPathRooted(relative)) continue;
+                if (relative == "." || relative.StartsWith("..\\", StringComparison.Ordinal) || relative == "..")
+                {
+                    if (Path.GetFullPath(root).StartsWith(route.Directory + Path.DirectorySeparatorChar,
+                        StringComparison.OrdinalIgnoreCase) || relative == ".") hostPort = route.Port;
+                    continue;
+                }
+                var prefix = System.Text.RegularExpressions.Regex.Escape(relative.Replace('\\', '/'));
+                builder.AppendLine($"location ~* {QuoteRegex("^/" + prefix + @"/.*\.php$")} {{ try_files $uri =404;");
+                AppendFastCgi(phpPort: route.Port);
+                builder.AppendLine("}");
+            }
             builder.AppendLine("location ~* \\.php$ { try_files $uri =404;");
-            AppendFastCgi();
+            AppendFastCgi(phpPort: hostPort);
             builder.AppendLine("}");
             if (!string.IsNullOrWhiteSpace(additionalConfiguration))
                 foreach (var line in additionalConfiguration.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
@@ -89,6 +108,7 @@ public sealed class NginxConfigGenerator(IPortablePathService paths, JsonFileSto
         }
     }
 
+    private static string QuoteRegex(string pattern) => "\"" + pattern.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
     internal static string Quote(string path) => "\"" + path.Replace('\\', '/').Replace("\"", "\\\"").Replace("$", "\\$") + "\"";
     private static string SafeLogLevel(string value) => value.ToLowerInvariant() is "debug" or "info" or "notice" or "warn" or "error" or "crit"
         ? value.ToLowerInvariant() : "warn";

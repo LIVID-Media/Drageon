@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shell;
 using System.Windows.Threading;
 using Drageon.Core;
 using Drageon.Infrastructure;
@@ -73,7 +72,7 @@ public partial class App : System.Windows.Application
             await language.LoadAsync(settings.Current.Language);
             Localization.Current = language;
 
-            var logs = new AppLogService(_paths);
+            var logs = new AppLogService(_paths, settings);
             _logs = logs;
             logs.Write("Application", Localization.Get("app.log.started"));
             _processManager = new ProcessManager(logs, language);
@@ -111,11 +110,25 @@ public partial class App : System.Windows.Application
             var window = CreateMainWindow();
             MainWindow = window;
             InitializeTray(window);
-            InitializeTaskbarJumpList();
             StartCommandListener();
             window.Show();
 
             await _cronScheduler.StartAsync();
+            if (settings.Current.MailRetentionDays is > 0 and <= 3650)
+            {
+                var maintenance = new PortableMaintenance(_paths, store);
+                try
+                {
+                    var days = settings.Current.MailRetentionDays;
+                    var result = await Task.Run(() => maintenance.PruneMailAsync(days));
+                    logs.Write("Mail", string.Format(Localization.Get("maintenance.result"), result.Removed, result.Skipped));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    logs.Write("Mail", ex.Message, LogSeverity.Warning);
+                }
+                if (_isExiting) return;
+            }
             try
             {
                 await _smtpCatcher.StartAsync();
@@ -169,6 +182,7 @@ public partial class App : System.Windows.Application
 
         _singleInstance?.Dispose();
 
+        (_logs as IDisposable)?.Dispose();
         base.OnExit(e);
     }
 
@@ -222,46 +236,6 @@ public partial class App : System.Windows.Application
             NativeTrayMenuItem.Separator,
             new(Localization.Get("tray.exit"), ExitApplicationAsync)
         ];
-    }
-
-    private void InitializeTaskbarJumpList()
-    {
-        var executable = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(executable)) return;
-
-        try
-        {
-            var jumpList = new JumpList
-            {
-                ShowFrequentCategory = false,
-                ShowRecentCategory = false
-            };
-            AddJumpTask(jumpList, Localization.Get("tray.server.start"), StartAllCommand, executable);
-            AddJumpTask(jumpList, Localization.Get("tray.server.stop"), StopAllCommand, executable);
-            AddJumpTask(jumpList, Localization.Get("tray.server.restart"), RestartAllCommand, executable);
-            AddJumpTask(jumpList, Localization.Get("tray.openPowerShell"), PowerShellCommand, executable);
-            AddJumpTask(jumpList, Localization.Get("tray.exit"), ExitCommand, executable);
-            JumpList.SetJumpList(this, jumpList);
-            jumpList.Apply();
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
-        {
-            _logs?.Write("Application", exception.Message, LogSeverity.Warning);
-        }
-    }
-
-    private void AddJumpTask(JumpList jumpList, string title, string command, string executable)
-    {
-        jumpList.JumpItems.Add(new JumpTask
-        {
-            Title = title,
-            Description = title,
-            ApplicationPath = executable,
-            Arguments = $"--drageon-command={command}",
-            WorkingDirectory = _paths?.AppRoot ?? AppContext.BaseDirectory,
-            IconResourcePath = executable,
-            IconResourceIndex = 0
-        });
     }
 
     private void StartCommandListener()
@@ -398,6 +372,15 @@ public partial class App : System.Windows.Application
         return window;
     }
 
+    private async Task OpenNotificationAsync(string page, Guid? messageId = null)
+    {
+        if (_isExiting) return;
+        ShowPage(page);
+        if (messageId is { } id && MainWindow?.DataContext is ViewModels.MainViewModel viewModel
+            && viewModel.CurrentPage is ViewModels.MailViewModel mail)
+            await mail.OpenMessageAsync(id);
+    }
+
     private void OnWindowHiddenToTray(object? sender, EventArgs e) =>
         _trayIcon?.ShowBalloon(2500, Localization.Get("tray.hidden.title"),
             Localization.Get("tray.hidden.text"), NativeTrayBalloonIcon.Info);
@@ -483,7 +466,7 @@ public partial class App : System.Windows.Application
                     4000,
                     Localization.Get("mail.notification.title"),
                     notification,
-                    NativeTrayBalloonIcon.Info);
+                    NativeTrayBalloonIcon.Info, () => OpenNotificationAsync("mail", message.Id));
             }
 
             if (settings.PlaySoundOnMailReceived)
@@ -506,7 +489,8 @@ public partial class App : System.Windows.Application
                     Localization.Get(result.Success ? "cron.notification.success" : "cron.notification.failed"),
                     SingleLine(result.JobName, 80), SingleLine(result.Message, 150));
                 _trayIcon.ShowBalloon(4000, Localization.Get("cron.notification.title"), message,
-                    result.Success ? NativeTrayBalloonIcon.Info : NativeTrayBalloonIcon.Error);
+                    result.Success ? NativeTrayBalloonIcon.Info : NativeTrayBalloonIcon.Error,
+                    () => OpenNotificationAsync("cron"));
             }
             if (settings.PlaySoundOnCronJobFinished)
             {
@@ -617,5 +601,7 @@ public sealed record AppServices(
     ICronScheduler Cron,
     ISmtpCatcher Mail)
 {
+    private ProjectProfiles? _profiles;
+    public ProjectProfiles Profiles => _profiles ??= new ProjectProfiles(this);
     public ViewModels.OperationProgressViewModel OperationProgress { get; } = new();
 }

@@ -27,14 +27,18 @@ internal static class PowerShellLauncher
         };
         startInfo.Environment["DRAGEON_ROOT"] = services.Paths.AppRoot;
         string message;
-        if (active.TryGetValue("php", out var version))
+        var version = await services.Profiles.ApplyShellAsync(workingDirectory, startInfo.Environment)
+            ?? active.GetValueOrDefault("php");
+        if (version is not null)
         {
             var phpRoot = services.Paths.Resolve("bin", "php", version);
             var phpExecutable = Path.Combine(phpRoot, "php.exe");
             if (!File.Exists(phpExecutable)) throw new FileNotFoundException(Localization.Get("powershell.phpMissing"), phpExecutable);
             var generator = services.Generators.FirstOrDefault(static item => item.ComponentId == "php")
                 ?? throw new InvalidOperationException(Localization.Get("powershell.generatorMissing"));
-            var iniPath = await generator.GenerateAsync();
+            var iniPath = await ((Drageon.Infrastructure.PhpConfigGenerator)generator).GenerateForVersionAsync(version);
+            foreach (var key in new[] { "PHP_PATH", "PHP_PEAR_PHP_BIN", "DRAGEON_PHP_BINARY" })
+                startInfo.Environment[key] = phpExecutable;
             startInfo.Environment["PATH"] = phpRoot + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? "");
             startInfo.Environment["PHPRC"] = Path.GetDirectoryName(iniPath)!;
             startInfo.Environment["DRAGEON_PHP_INI"] = iniPath;

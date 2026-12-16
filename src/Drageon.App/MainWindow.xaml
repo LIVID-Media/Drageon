@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:Drageon.App.ViewModels"
         xmlns:views="clr-namespace:Drageon.App.Views"
         xmlns:local="clr-namespace:Drageon.App"
-        Title="{x:Static local:AppInfo.AppName}" Icon="/Assets/Brand/drageon.ico"
+        Title="{x:Static local:AppInfo.AppName}" Icon="/Drageon;component/Assets/Brand/drageon.ico"
         Width="1180" Height="800" MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen" Style="{StaticResource AppWindow}">
     <Window.Resources>
@@ -37,7 +37,7 @@
                 <StackPanel VerticalAlignment="Center" Margin="5,0,0,15">
                     <Image Width="220" Height="78" HorizontalAlignment="Left" Stretch="Uniform" SnapsToDevicePixels="True">
                         <Image.Source>
-                            <BitmapImage UriSource="/Assets/Brand/drageon-logo.png" DecodePixelWidth="220" CacheOption="OnLoad" />
+                            <BitmapImage UriSource="/Drageon;component/Assets/Brand/drageon-logo.png" DecodePixelWidth="220" CacheOption="OnLoad" />
                         </Image.Source>
                     </Image>
                 </StackPanel>
@@ -47,6 +47,7 @@
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Navigation}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -61,6 +62,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    </ScrollViewer>
                     <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0">
                         <Button Command="{Binding ExitCommand}" Style="{StaticResource NavigationButton}">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
@@ -90,8 +92,8 @@
         <Border Grid.Column="1" Background="{StaticResource WindowBackgroundBrush}">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <ContentControl Content="{Binding CurrentPage}" Margin="28,20" />
-                <Border Grid.Row="1" Margin="28,0,28,16" Padding="12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                <ContentControl Content="{Binding CurrentPage}" Margin="24,22,24,18" />
+                <Border Grid.Row="1" Margin="24,0,24,16" CornerRadius="10" Padding="12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
                     <Border.Style>
                         <Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed" />
                             <Style.Triggers><DataTrigger Binding="{Binding OperationProgress.IsRunning}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>

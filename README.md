@@ -38,7 +38,7 @@ Visit the project website: [drageon.livid-media.de](https://drageon.livid-media.
 ## Quick start
 
 1. Download and extract a Drageon release.
-2. Start `Drageon.exe`.
+2. Start `Drageon.exe`. The five WPF libraries are loaded directly from `app/runtime/`. Move the entire Drageon folder together. Startup requires no extraction to a system or temporary folder.
 3. Open **Components** and install the versions of your web server, PHP and database that you need.
 4. Place projects inside `www/`.
 5. Start the servers and open `http://localhost/`.
@@ -67,6 +67,14 @@ Installed versions live under `bin/` and can be activated, switched or removed f
 ![Drageon component management](docs/images/components-en.png)
 
 ## Projects and virtual hosts
+
+Use **Ctrl+F** to search projects and **Esc** to clear the filter. The gear on projects and favorites opens **Settings**. Blue indicates custom settings or a database assignment. The project name is a display label. Leave it blank to restore the folder name. The folder and URL stay unchanged. The default PHP option tracks the active version. Overrides apply to new project PowerShell sessions immediately and to web requests after the next web server restart.
+
+The localhost project card shows the selected PHP version when it differs from the default. Choose **Set as default** under **Components** to change the shared PHP version.
+
+Apache or Nginx and the database server remain shared. Drageon starts one local FastCGI process per additional PHP version. Assigning a database does not edit the application's connection settings. Earlier global launch choices are ignored. Select each project's PHP override once after upgrading.
+
+Variables such as `APP_ENV=local` apply only to new project PowerShell sessions and their child processes. Drageon stores them in plain text in `app/config/project-profiles.json`. Do not enter passwords.
 
 Drageon automatically detects projects in `www/`. For example, `www/my-project/` is available at `http://localhost/my-project/`. Projects can have a display name, favorite status, and an assigned database.
 
@@ -103,6 +111,8 @@ Drageon enables script execution only for the PowerShell process it starts. This
 
 ## PHP configuration
 
+Open php.ini settings from the dashboard. Choose a preset for development, large imports or defaults, review the values and save.
+
 PHP settings are stored per installed version. Drageon can manage, among other things:
 
 - `memory_limit`
@@ -129,6 +139,14 @@ Missed jobs can optionally be executed when Drageon starts again.
 The built-in SMTP catcher listens on `127.0.0.1:1025` by default and requires neither TLS nor authentication. Incoming test messages and attachments are stored locally under `data/mail/` and can be inspected directly in the app.
 
 ![Drageon SMTP catcher](docs/images/mail-en.png)
+
+## Maintenance and port diagnostics
+
+- **Settings** checks the configured IPv4 ports on demand. A running Drageon component may own a port. Suggested alternatives are neither reserved nor applied automatically.
+- Calculate storage usage on demand. An asterisk marks incomplete results. Confirm cleanup to remove abandoned package downloads and extraction folders older than 24 hours. Installed components, projects, backups and snapshots are excluded.
+- Drageon rotates runtime and captured process logs at 5 MiB by default and keeps three files including the active one. A single write can exceed the threshold. Server-managed logs and cron output are separate.
+- A retention of 0 days keeps all test mail. A positive value permanently deletes older messages and attachments at each startup based on their received date.
+- Set a job timeout of 1–86400 seconds to cancel the request or stop the launched process tree when the limit expires. Zero leaves the existing behavior in place, including the five-minute default for direct HTTP jobs.
 
 ## Package manifests
 
@@ -158,6 +176,7 @@ Drageon/
 │  ├─ config/
 │  ├─ languages/
 │  ├─ packages/
+│  ├─ runtime/
 │  └─ var/
 │     ├─ generated/
 │     ├─ logs/
@@ -207,10 +226,12 @@ or:
 .\scripts\publish-drageon-win-x64.ps1
 ```
 
+The default build is compressed. Use `-Uncompressed` for a separate comparison build in `win-x64-uncompressed` or `-Output` for a custom destination. The version and optional `PublishRevision` come from `Directory.Build.props`.
+
 The portable build is generated under:
 
 ```text
-publish/win-x64/
+publish/1.2.0/win-x64/
 ```
 
 </details>

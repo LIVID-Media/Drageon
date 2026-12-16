@@ -11,9 +11,9 @@
   "pathDirectories": [],
   "releases": [
     {
-      "version": "2.4.69",
-      "url": "https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.69-261002-Win64-VS18.zip",
-      "sha256": null,
+      "version": "2.4.72",
+      "url": "https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.72-261209-Win64-VS18.zip",
+      "sha256": "12940BA85884332B3CBF6C0E3B03DD74819087DF6BC42032B4105B7D847C61A2",
       "archiveType": "zip",
       "fileName": null,
       "stripPrefix": "Apache24",

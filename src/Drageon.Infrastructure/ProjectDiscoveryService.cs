@@ -84,6 +84,9 @@ public sealed class ProjectDiscoveryService(
     public Task SetDatabaseAsync(string projectPath, string? databaseName, CancellationToken cancellationToken = default) =>
         _metadata.UpdateAsync(projectPath, value => value with { Database = databaseName }, cancellationToken);
 
+    public Task SetDetailsAsync(string projectPath, string? projectName, string? databaseName, CancellationToken cancellationToken = default) =>
+        _metadata.UpdateAsync(projectPath, value => value with { Name = projectName, Database = databaseName }, cancellationToken);
+
     public Task SetNameAsync(string projectPath, string? projectName, CancellationToken cancellationToken = default) =>
         _metadata.UpdateAsync(projectPath, value => value with { Name = projectName }, cancellationToken);
 

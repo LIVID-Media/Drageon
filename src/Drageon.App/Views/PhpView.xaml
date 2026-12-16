@@ -16,7 +16,7 @@
             <TextBlock Text="{Binding VersionLabel}" Foreground="{StaticResource AccentSecondaryBrush}" Margin="8,0,0,0" FontWeight="SemiBold" />
         </StackPanel>
 
-        <Border Grid.Row="2" Style="{StaticResource Card}">
+        <Border Grid.Row="2" Style="{StaticResource Card}" IsEnabled="{Binding Ready}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition />
@@ -24,7 +24,13 @@
                     <ColumnDefinition />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,6,0">
+                    <WrapPanel Margin="0,0,0,8">
+                        <Button Content="{local:Loc Key=profile.development}" Command="{Binding PresetCommand}" CommandParameter="development" Style="{StaticResource SecondaryButton}" Padding="9,6" FontSize="12" Margin="0,0,6,6"/>
+                        <Button Content="{local:Loc Key=profile.import}" Command="{Binding PresetCommand}" CommandParameter="import" Style="{StaticResource SecondaryButton}" Padding="9,6" FontSize="12" Margin="0,0,6,6"/>
+                        <Button Content="{local:Loc Key=profile.defaults}" Command="{Binding PresetCommand}" CommandParameter="defaults" Style="{StaticResource SecondaryButton}" Padding="9,6" FontSize="12" Margin="0,0,6,6"/>
+                    </WrapPanel>
                     <TextBlock Text="memory_limit" Margin="0,0,0,5" />
                     <TextBox Text="{Binding MemoryLimit, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" />
                     <TextBlock Text="upload_max_filesize" Margin="0,14,0,5" />
@@ -33,9 +39,12 @@
                     <TextBox Text="{Binding PostMaxSize, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" />
                     <TextBlock Text="max_execution_time" Margin="0,14,0,5" />
                     <TextBox Text="{Binding MaxExecutionTime, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" />
+                    <TextBlock Text="error_reporting" Margin="0,14,0,5" />
+                    <TextBox Text="{Binding ErrorReporting, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CompactTextBox}" ToolTip="E_ALL · E_ALL &amp; ~E_DEPRECATED" />
                     <CheckBox Content="{local:Loc Key=php.displayErrors}" IsChecked="{Binding DisplayErrors}" Margin="0,16,0,0" />
                     <CheckBox Content="{local:Loc Key=php.opcache}" IsChecked="{Binding OpcacheEnabled}" />
                 </StackPanel>
+                </ScrollViewer>
 
                 <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
@@ -77,15 +86,9 @@
             </Grid>
         </Border>
 
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
-            <Button ToolTip="{local:Loc Key=php.save}" Command="{Binding SaveCommand}"
-                    Style="{StaticResource PrimaryFooterIconButton}" Width="58">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE74E;" FontFamily="Segoe Fluent Icons" />
-                    <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" Margin="6,0,0,0" />
-                </StackPanel>
-            </Button>
-        </StackPanel>
+        <DockPanel Grid.Row="3" Margin="0,14,0,0">
+            <Button DockPanel.Dock="Right" Content="{local:Loc Key=profile.save}" Command="{Binding SaveCommand}" />
+            <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,14,0" />
+        </DockPanel>
     </Grid>
 </UserControl>

@@ -11,8 +11,17 @@
   "pathDirectories": [],
   "releases": [
     {
-      "version": "8.4.13",
-      "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-winx64.zip",
+      "version": "9.7.4.1 LTS",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4.1-winx64.zip",
+      "sha256": null,
+      "archiveType": "zip",
+      "fileName": null,
+      "stripPrefix": null,
+      "launchPath": null
+    },
+    {
+      "version": "8.4.13.1 LTS",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-winx64.zip",
       "sha256": null,
       "archiveType": "zip",
       "fileName": null,

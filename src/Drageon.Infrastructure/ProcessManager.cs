@@ -167,6 +167,11 @@ public sealed class ProcessManager(IAppLogService? logs = null, ILanguageService
         if (string.IsNullOrWhiteSpace(line)) return;
         logs?.Write(definition.Id, line, severity);
         if (definition.LogFile is null) return;
+        if (logs is AppLogService buffered)
+        {
+            buffered.Append(definition.LogFile, $"[{DateTimeOffset.Now:O}] {line}", severity == LogSeverity.Error);
+            return;
+        }
         try
         {
             lock (_statuses)

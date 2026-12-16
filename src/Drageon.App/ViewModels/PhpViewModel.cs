@@ -24,8 +24,38 @@ public sealed class PhpViewModel : ViewModelBase, IRefreshable
     {
         _services = services;
         _requestedVersion = version;
-        SaveCommand = new AsyncRelayCommand(_ => SaveAsync());
+        SaveCommand = new AsyncRelayCommand(_ => SaveAsync(), _ => Ready);
+        PresetCommand = new RelayCommand(ApplyPreset, _ => Ready);
         _ = RefreshAsync();
+    }
+
+    private string _reporting = "";
+    private bool _ready;
+    public bool Ready { get => _ready; private set { Set(ref _ready, value); SaveCommand.RaiseCanExecuteChanged(); PresetCommand.RaiseCanExecuteChanged(); } }
+    public string ErrorReporting { get => _reporting; set => Set(ref _reporting, value); }
+    public RelayCommand PresetCommand { get; }
+
+    private void ApplyPreset(object? option)
+    {
+        var values = option switch
+        {
+            "development" => new PhpSettings { MemoryLimit = "512M", MaxExecutionTime = 180, ErrorReporting = "E_ALL", OpcacheEnabled = false },
+            "import" => new PhpSettings { MemoryLimit = "1024M", MaxExecutionTime = 600, UploadMaxFilesize = "256M", PostMaxSize = "272M" },
+            _ => new PhpSettings()
+        };
+        SetFields(values);
+        Status = T("profile.preview");
+    }
+
+    private void SetFields(PhpSettings settings)
+    {
+        MemoryLimit = settings.MemoryLimit;
+        UploadMaxFilesize = settings.UploadMaxFilesize;
+        PostMaxSize = settings.PostMaxSize;
+        MaxExecutionTime = settings.MaxExecutionTime.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        DisplayErrors = settings.DisplayErrors;
+        OpcacheEnabled = settings.OpcacheEnabled;
+        ErrorReporting = settings.ErrorReporting;
     }
 
     public string MemoryLimit { get => _memoryLimit; set => Set(ref _memoryLimit, value); }
@@ -44,6 +74,7 @@ public sealed class PhpViewModel : ViewModelBase, IRefreshable
     {
         try
         {
+            Ready = false;
             _configuredVersion = _requestedVersion ?? await GetActiveVersionAsync();
             Raise(nameof(VersionLabel));
             if (_configuredVersion is null)
@@ -54,14 +85,10 @@ public sealed class PhpViewModel : ViewModelBase, IRefreshable
             }
 
             var settings = await PhpVersionConfiguration.LoadAsync(_services.Paths, _services.Store, _configuredVersion);
-            MemoryLimit = settings.MemoryLimit;
-            UploadMaxFilesize = settings.UploadMaxFilesize;
-            PostMaxSize = settings.PostMaxSize;
-            MaxExecutionTime = settings.MaxExecutionTime.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            DisplayErrors = settings.DisplayErrors;
-            OpcacheEnabled = settings.OpcacheEnabled;
+            SetFields(settings);
             CustomIni = settings.CustomIni;
             await LoadExtensionsAsync(settings.Extensions, _configuredVersion);
+            Ready = true;
         }
         catch (Exception exception)
         {
@@ -77,6 +104,14 @@ public sealed class PhpViewModel : ViewModelBase, IRefreshable
             return;
         }
 
+        static bool Size(string value) => Regex.IsMatch(value.Trim(), @"^[0-9]{1,10}[KkMmGg]?$");
+        if ((MemoryLimit.Trim() != "-1" && !Size(MemoryLimit)) || !Size(UploadMaxFilesize) || !Size(PostMaxSize)
+            || !Regex.IsMatch(ErrorReporting, @"\A[A-Za-z0-9_ ~&|^()\-]*\z"))
+        {
+            Status = T("profile.phpInvalid");
+            return;
+        }
+
         var version = _configuredVersion ?? _requestedVersion ?? await GetActiveVersionAsync();
         if (version is null)
         {
@@ -86,9 +121,10 @@ public sealed class PhpViewModel : ViewModelBase, IRefreshable
 
         var settings = new PhpSettings
         {
-            MemoryLimit = MemoryLimit,
-            UploadMaxFilesize = UploadMaxFilesize,
-            PostMaxSize = PostMaxSize,
+            ErrorReporting = ErrorReporting.Trim(),
+            MemoryLimit = MemoryLimit.Trim(),
+            UploadMaxFilesize = UploadMaxFilesize.Trim(),
+            PostMaxSize = PostMaxSize.Trim(),
             MaxExecutionTime = executionTime,
             DisplayErrors = DisplayErrors,
             OpcacheEnabled = OpcacheEnabled,

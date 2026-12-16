@@ -6,15 +6,7 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource AppWindow}">
     <Grid Margin="24">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBox Text="{Binding ProjectName, UpdateSourceTrigger=PropertyChanged}" FontSize="24" FontWeight="SemiBold"
-                     MinHeight="44" VerticalContentAlignment="Center" ToolTip="{local:Loc Key=projects.name.edit}"/>
-            <Button Grid.Column="1" Content="&#xE74E;" ToolTip="{local:Loc Key=projects.name.save}"
-                    Command="{Binding SaveProjectNameCommand}" Style="{StaticResource IconButton}" Margin="10,0,0,0"/>
-            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding NameStatus}" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
-        </Grid>
+        <TextBlock Text="{Binding Project.Name}" Style="{StaticResource PageTitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
         <Grid Grid.Row="1" Margin="0,16,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <Border Style="{StaticResource Card}">

@@ -4,15 +4,14 @@
              xmlns:local="clr-namespace:Drageon.App">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <TextBlock Text="{local:Loc Key=dashboard.title}" Style="{StaticResource PageTitle}" />
-            <TextBlock Text="{local:Loc Key=dashboard.subtitle}" Style="{StaticResource PageSubtitle}" />
+            <HeaderedContentControl Style="{StaticResource ModuleHeader}" Tag="&#xE80F;" Header="{local:Loc Key=dashboard.title}" Content="{local:Loc Key=dashboard.subtitle}" />
 
             <Border Style="{StaticResource Card}" Margin="0,0,0,18">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{local:Loc Key=dashboard.serverControl}" Style="{StaticResource SectionTitle}" />
-                        <TextBlock Text="{Binding Message}" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0" />
+                        <TextBlock Text="{Binding Message}" Style="{StaticResource ModuleStatus}" Margin="0,5,10,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <Button Command="{Binding StopAllCommand}" Style="{StaticResource DashboardStopAllButton}"
@@ -48,16 +47,17 @@
                         <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                             <StackPanel>
                                 <Grid>
-                                    <TextBlock Text="{Binding Name}" Style="{StaticResource SubsectionTitle}" />
-                                    <Border HorizontalAlignment="Right" Style="{StaticResource ComponentStatusBadge}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource SubsectionTitle}" TextWrapping="Wrap" Margin="0,0,4,0" />
+                                    <Border Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Right" Style="{StaticResource ComponentStatusBadge}">
                                         <TextBlock Text="{Binding State}" Style="{StaticResource ComponentStatusText}" />
                                     </Border>
                                 </Grid>
-                                <TextBlock Text="{Binding Description}" Foreground="{StaticResource MutedTextBrush}" Margin="0,12,0,0" />
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,12,0,0" />
                                 <Grid Margin="0,5,0,0">
                                     <TextBlock Text="{Binding VersionText}" Foreground="{StaticResource MutedTextBrush}" FontSize="11"
-                                               VerticalAlignment="Center" Margin="0,0,80,0" />
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,-15,0,0"
+                                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,82,0" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                 Visibility="{Binding IsRuntimeComponent, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <Button Content="&#xE73B;" ToolTip="{local:Loc Key=dashboard.component.stop}"
                                                 Command="{Binding DataContext.StopComponentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -93,19 +93,33 @@
                                             <ColumnDefinition Width="1.1*" />
                                             <ColumnDefinition Width="42" />
                                             <ColumnDefinition Width="42" />
+                                            <ColumnDefinition Width="42" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                        <TextBlock Text="{Binding Project.Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                         <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0">
                                             <Hyperlink Command="{Binding DataContext.OpenProjectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                       CommandParameter="{Binding}"><Run Text="{Binding Url, Mode=OneWay}" /></Hyperlink>
+                                                       CommandParameter="{Binding Project}"><Run Text="{Binding Project.Url, Mode=OneWay}" /></Hyperlink>
                                         </TextBlock>
-                                        <TextBlock Grid.Column="2" Text="{Binding Type}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                                        <Button Grid.Column="3" Content="&#xE838;" ToolTip="{local:Loc Key=projects.action.openFolder}"
+                                        <TextBlock Grid.Column="2" Text="{Binding Project.Type}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                        <Button Grid.Column="3" Content="&#xE713;" ToolTip="{local:Loc Key=profile.title}"
+                                                Command="{Binding DataContext.ProfileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding Project}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasProfile}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                        <Button Grid.Column="4" Content="&#xE838;" ToolTip="{local:Loc Key=projects.action.openFolder}"
                                                 Command="{Binding DataContext.OpenProjectFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}" Style="{StaticResource IconButton}" />
-                                        <Button Grid.Column="4" Content="&#xE756;" ToolTip="{local:Loc Key=projects.action.openPowerShell}"
+                                                CommandParameter="{Binding Project}" Style="{StaticResource IconButton}" />
+                                        <Button Grid.Column="5" Content="&#xE756;" ToolTip="{local:Loc Key=projects.action.openPowerShell}"
                                                 Command="{Binding DataContext.OpenPowerShellCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}" Style="{StaticResource IconButton}" Margin="0,0,6,0" />
+                                                CommandParameter="{Binding Project}" Style="{StaticResource IconButton}" Margin="0,0,6,0" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -124,6 +138,7 @@
                                 Visibility="{Binding ShowQuickLocalhost, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <Button Content="{local:Loc Key=dashboard.quick.phpmyadmin}" Command="{Binding OpenPhpMyAdminCommand}" Margin="0,0,10,8"
                                 Visibility="{Binding IsPhpMyAdminVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <Button Content="php.ini" Command="{Binding PhpSettingsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,10,8" />
                         <Button Content="{local:Loc Key=dashboard.quick.powershell}" Command="{Binding OpenPowerShellCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,10,8"
                                 Visibility="{Binding ShowQuickPowerShell, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <Button Content="{local:Loc Key=dashboard.quick.www}" Command="{Binding OpenWwwCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,10,8"

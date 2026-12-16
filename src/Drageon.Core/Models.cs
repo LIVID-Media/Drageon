@@ -5,6 +5,9 @@ namespace Drageon.Core;
 
 public sealed record AppSettings
 {
+    public int LogSizeMiB { get; init; } = 5;
+    public int LogFileCount { get; init; } = 3;
+    public int MailRetentionDays { get; init; }
     public string WebServer { get; init; } = "apache";
     public int FastCgiPort { get; init; } = 9000;
     public string Language { get; init; } = "de";
@@ -95,6 +98,7 @@ public enum ScheduledJobType
 
 public sealed record ScheduledJob
 {
+    public int TimeoutSeconds { get; init; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public required string Name { get; init; }
     public ScheduledJobType Type { get; init; }
@@ -222,6 +226,7 @@ public sealed class RecoveryOperationException(RecoveryOutcome outcome, string m
 
 public sealed record PhpSettings
 {
+    public string ErrorReporting { get; init; } = "";
     public string MemoryLimit { get; init; } = "256M";
     public string UploadMaxFilesize { get; init; } = "64M";
     public string PostMaxSize { get; init; } = "64M";

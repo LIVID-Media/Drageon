@@ -42,28 +42,28 @@ function loadWebLanguage(string $appRoot): array
 
 function detectWebServer(): array
 {
-    $raw = (string) ($_SERVER['SERVER_SOFTWARE'] ?? '');
-    if (function_exists('apache_get_version')) {
-        $raw = (string) @apache_get_version();
-    }
-    $settings = readJsonFile(dirname(__DIR__) . '/app/config/settings.json');
-    $configured = (string) ($settings['webServer'] ?? 'apache');
-    $name = '';
-    $version = null;
-    if (preg_match('/^([a-z][a-z0-9_-]*)(?:\/([0-9]+(?:\.[0-9]+){1,3}))?/i', trim($raw), $match)) {
-        $name = $match[1];
-        $version = $match[2] ?? null;
-    }
-    return [
-        'name' => $name !== '' ? $name : ucfirst($configured),
-        'version' => $version ?: webText('detection.notRecognized'),
-        'online' => $raw !== '',
-        'raw' => $raw,
-        'configured' => ucfirst($configured),
-        'httpPort' => (int) ($_SERVER['SERVER_PORT'] ?? $settings['httpPort'] ?? 80),
-        'fastCgi' => PHP_SAPI === 'cgi-fcgi'
-            ? '127.0.0.1:' . (int) ($settings['fastCgiPort'] ?? 9000) : null,
-    ];
+	$raw = (string) ($_SERVER['SERVER_SOFTWARE'] ?? '');
+	if (function_exists('apache_get_version')) {
+		$raw = (string) @apache_get_version();
+	}
+	$settings = readJsonFile(dirname(__DIR__) . '/app/config/settings.json');
+	$configured = (string) ($settings['webServer'] ?? 'apache');
+	$name = '';
+	$version = null;
+	if (preg_match('/^([a-z][a-z0-9_-]*)(?:\/([0-9]+(?:\.[0-9]+){1,3}))?/i', trim($raw), $match)) {
+		$name = $match[1];
+		$version = $match[2] ?? null;
+	}
+	return [
+			'name' => $name !== '' ? $name : ucfirst($configured),
+			'version' => $version ?: webText('detection.notRecognized'),
+			'online' => $raw !== '',
+			'raw' => $raw,
+			'configured' => ucfirst($configured),
+			'httpPort' => (int) ($_SERVER['SERVER_PORT'] ?? $settings['httpPort'] ?? 80),
+			'fastCgi' => PHP_SAPI === 'cgi-fcgi'
+					? '127.0.0.1:' . (int) ($settings['fastCgiPort'] ?? 9000) : null,
+	];
 }
 function shellExecAvailable(): bool
 {
@@ -342,8 +342,8 @@ function loadVirtualHostLinks(string $root): array
 		$resolved = realpath($documentRoot) ?: $documentRoot;
 		$port = isset($vhost['port']) ? (int) $vhost['port'] : $defaultPort;
 		$links[] = [
-			'root' => strtolower(str_replace('\\', '/', rtrim($resolved, '\\/'))),
-			'url' => 'http://' . $vhost['host'] . ($port === 80 ? '' : ':' . $port) . '/',
+				'root' => strtolower(str_replace('\\', '/', rtrim($resolved, '\\/'))),
+				'url' => 'http://' . $vhost['host'] . ($port === 80 ? '' : ':' . $port) . '/',
 		];
 	}
 	return $links;
@@ -352,6 +352,9 @@ function loadVirtualHostLinks(string $root): array
 function scanProjects(string $root, ?string $phpMyAdminDirectory, array $virtualHosts): array
 {
 	$projects = [];
+	$config = dirname($root) . '/app/config/';
+	$profiles = array_change_key_case(readJsonFile($config . 'project-profiles.json'));
+	$defaultPhp = $profiles ? (readJsonFile($config . 'packages.active.json')['php'] ?? null) : null;
 	$ignore = array_filter([
 			$phpMyAdminDirectory ? strtolower($phpMyAdminDirectory) : null,
 			'.git', '.github', '.idea', '.vscode',
@@ -372,6 +375,10 @@ function scanProjects(string $root, ?string $phpMyAdminDirectory, array $virtual
 		}
 
 		$project = detectProject($path, $entry);
+		$php = $profiles[strtolower('www/' . $entry)]['phpVersion'] ?? null;
+		if (is_string($php) && $php !== $defaultPhp && preg_match('/^\d+(?:\.\d+){1,3}$/D', $php)) {
+			$project['phpVersion'] = $php;
+		}
 		$projectPath = strtolower(str_replace('\\', '/', rtrim(realpath($path) ?: $path, '\\/')));
 		foreach ($virtualHosts as $virtualHost) {
 			if ($virtualHost['root'] === $projectPath || str_starts_with($virtualHost['root'], $projectPath . '/')) {
@@ -537,7 +544,7 @@ $iconSrc = 'data:image/webp;base64,UklGRvAJAABXRUJQVlA4WAoAAAAQAAAAKwEAYgAAQUxQS
 			margin-bottom: 8px;
 			color: #8ec9ff;
 			font-size: .78rem;
-			font-weight: 750;
+			font-weight: 700;
 			letter-spacing: .13em;
 			text-transform: uppercase;
 		}
@@ -597,7 +604,7 @@ $iconSrc = 'data:image/webp;base64,UklGRvAJAABXRUJQVlA4WAoAAAAQAAAAKwEAYgAAQUxQS
 			border: 1px solid rgba(70,156,255,.14);
 			flex: none;
 		}
-		.action-title { font-weight: 750; font-size: .94rem; }
+		.action-title { font-weight: 700; font-size: .94rem; }
 		.action-sub { margin-top: 2px; color: var(--muted-2); font-size: .74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.arrow { color: #7cbcff; font-size: 1.2rem; }
 
@@ -613,10 +620,10 @@ $iconSrc = 'data:image/webp;base64,UklGRvAJAABXRUJQVlA4WAoAAAAQAAAAKwEAYgAAQUxQS
 		}
 
 		.stat-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-		.stat-name { color: var(--muted); font-size: .78rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+		.stat-name { color: var(--muted); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 		.mini-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(88,214,141,.45); }
 		.mini-dot.warn { background: var(--amber); box-shadow: 0 0 10px rgba(245,185,66,.35); }
-		.stat-value { margin-top: 10px; font-size: 1.45rem; font-weight: 820; letter-spacing: -.025em; }
+		.stat-value { margin-top: 10px; font-size: 1.45rem; font-weight: 700; letter-spacing: -.025em; }
 		.stat-note { margin-top: 3px; color: var(--muted-2); font-size: .74rem; }
 
 		.projects-section { margin-top: 4px; }
@@ -706,7 +713,7 @@ $iconSrc = 'data:image/webp;base64,UklGRvAJAABXRUJQVlA4WAoAAAAQAAAAKwEAYgAAQUxQS
 		.project-card:hover::after { transform: scale(1.18); }
 		.project-open { position: absolute; top: 11px; right: 14px; color: #6887a7; font-size: 1.12rem; transition: .18s ease; }
 		.project-card:hover .project-open { color: #72c7ff; transform: translate(2px, -2px); }
-		.project-name { font-weight: 800; letter-spacing: -.02em; font-size: 1.04rem; margin-right: 14px; overflow-wrap: anywhere; }
+		.project-name { font-weight: 600; letter-spacing: -.02em; font-size: 1.04rem; margin-right: 14px; overflow-wrap: anywhere; }
 		.project-description { margin-top: 4px; color: var(--muted); font-size: .79rem; }
 		.project-bottom { margin-top: auto; padding-top: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 		.tags { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -717,7 +724,6 @@ $iconSrc = 'data:image/webp;base64,UklGRvAJAABXRUJQVlA4WAoAAAAQAAAAKwEAYgAAQUxQS
 			border: 1px solid rgba(255,255,255,.045);
 			color: #87a0ba;
 			font-size: .67rem;
-			font-weight: 700;
 		}
 		.folder { color: #536b84; font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -860,10 +866,10 @@ $iconSrc = 'data:image/webp;base64,UklGRvAJAABXRUJQVlA4WAoAAAAQAAAAKwEAYgAAQUxQS
 					</div>
 				</section>
 				<div class="hero-meta">
-                    <span class="meta-chip">HTTP · <?= h($webServer['httpPort']) ?></span>
-                    <?php if ($webServer['fastCgi'] !== null): ?>
-                    <span class="meta-chip">PHP FastCGI · <?= h($webServer['fastCgi']) ?></span>
-                    <?php endif ?>
+					<span class="meta-chip">HTTP · <?= h($webServer['httpPort']) ?></span>
+					<?php if ($webServer['fastCgi'] !== null): ?>
+						<span class="meta-chip">PHP FastCGI · <?= h($webServer['fastCgi']) ?></span>
+					<?php endif ?>
 					<span class="meta-chip"><?= h(PHP_OS_FAMILY) ?> · <?= PHP_INT_SIZE * 8 ?> Bit</span>
 					<span class="meta-chip"><?= h(webText('server.documentRoot')) ?> · <?= h(basename($root)) ?></span>
 				</div>
@@ -884,7 +890,6 @@ $iconSrc = 'data:image/webp;base64,UklGRvAJAABXRUJQVlA4WAoAAAAQAAAAKwEAYgAAQUxQS
                         </span>
 						<span class="arrow">↗</span>
 					</a>
-
 					<a class="action" href="?phpinfo=1">
                         <span class="action-main">
                             <span class="action-icon" aria-hidden="true">
@@ -929,13 +934,16 @@ $iconSrc = 'data:image/webp;base64,UklGRvAJAABXRUJQVlA4WAoAAAAQAAAAKwEAYgAAQUxQS
 							<span class="folder"><?= h($project['folder']) ?></span>
 							<div class="project-bottom">
                                 <span class="tags">
-                                    <span class="tag"><?= h($project['type']) ?></span>
+                                    <?php if (isset($project['phpVersion'])): ?>
+	                                    <span class="tag">PHP <?= h($project['phpVersion']) ?></span>
+                                    <?php endif ?>
+	                                <span class="tag"><?= h($project['type']) ?></span>
                                     <?php foreach (array_slice($project['tags'], 0, 2) as $tag): ?>
 	                                    <?php if ($tag !== $project['type']): ?><span class="tag"><?= h($tag) ?></span><?php endif ?>
                                     <?php endforeach ?>
-                                    <?php if ($project['vhost'] ?? false): ?>
-	                                    <span class="tag">vHost</span>
-									<?php endif ?>
+	                                <?php if ($project['vhost'] ?? false): ?>
+		                                <span class="tag">vHost</span>
+	                                <?php endif ?>
                                 </span>
 							</div>
 						</a>

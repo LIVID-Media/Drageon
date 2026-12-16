@@ -5,10 +5,8 @@
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid>
-            <StackPanel>
-                <TextBlock Text="{local:Loc Key=logs.title}" Style="{StaticResource PageTitle}" />
-                <TextBlock Text="{local:Loc Key=logs.subtitle}" Style="{StaticResource PageSubtitle}" />
-            </StackPanel>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <HeaderedContentControl Style="{StaticResource ModuleHeader}" Tag="&#xE9D5;" Header="{local:Loc Key=logs.title}" Content="{local:Loc Key=logs.subtitle}" />
         </Grid>
         <Grid Grid.Row="1" Margin="0,0,0,14">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -34,8 +32,8 @@
                 <ColumnDefinition />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" />
-            <WrapPanel HorizontalAlignment="Right">
+            <TextBlock Text="{Binding Status}" Style="{StaticResource ModuleStatus}"/>
+            <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
                 <Button Content="&#xE838;" ToolTip="{local:Loc Key=logs.openFolder}" Command="{Binding OpenLogFolderCommand}" Style="{StaticResource FooterIconButton}" Margin="0,0,8,0" />
                 <Button Content="&#xE8C8;" ToolTip="{local:Loc Key=logs.copy}" Command="{Binding CopyVisibleLogsCommand}" Style="{StaticResource FooterIconButton}" Margin="0,0,8,0" />
                 <Button Content="&#xE894;" ToolTip="{local:Loc Key=logs.clearView}" Command="{Binding ClearCommand}" Style="{StaticResource FooterIconButton}" Margin="0,0,8,0" />

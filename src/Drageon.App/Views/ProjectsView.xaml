@@ -10,11 +10,37 @@
         </Grid.RowDefinitions>
 
         <Grid>
-            <StackPanel>
-                <TextBlock Text="{local:Loc Key=projects.title}" Style="{StaticResource PageTitle}" />
-                <TextBlock Text="{local:Loc Key=projects.subtitle}" Style="{StaticResource PageSubtitle}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <HeaderedContentControl Style="{StaticResource ModuleHeader}" Tag="&#xE8B7;" Header="{local:Loc Key=projects.title}" Content="{local:Loc Key=projects.subtitle}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Grid Width="218" Margin="0,0,8,0">
+                    <TextBox x:Name="SearchBox" Style="{StaticResource CompactTextBox}" AutomationProperties.Name="{local:Loc Key=profile.search}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" Padding="0" Height="36" VerticalContentAlignment="Center" ToolTip="{local:Loc Key=profile.search}">
+                        <TextBox.Template>
+                            <ControlTemplate TargetType="TextBox">
+                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+                                    <ScrollViewer x:Name="PART_ContentHost" Margin="28,0,6,0" VerticalAlignment="Center"/>
+                                </Border>
+                            </ControlTemplate>
+                        </TextBox.Template>
+                    </TextBox>
+                    <TextBlock Text="{local:Loc Key=profile.search}" Margin="30,0,4,0" VerticalAlignment="Center" IsHitTestVisible="False" FontSize="12" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Text, ElementName=SearchBox}" Value=""/>
+                                            <Condition Binding="{Binding IsKeyboardFocused, ElementName=SearchBox}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons" Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Style="{StaticResource MutedText}"/>
+                </Grid>
                 <Button Content="&#xE72C;" ToolTip="{local:Loc Key=common.refresh}" Command="{Binding RefreshCommand}"
                                                     Style="{StaticResource IconButton}" />
             </StackPanel>
@@ -34,7 +60,7 @@
                                 <ColumnDefinition Width="2.8*" />
                                 <ColumnDefinition Width="1.7*" />
                                 <ColumnDefinition Width="1.25*" />
-                                <ColumnDefinition Width="225" />
+                                <ColumnDefinition Width="212" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{local:Loc Key=projects.column.project}" Style="{StaticResource TableHeaderText}" />
                             <TextBlock Grid.Column="1" Text="{local:Loc Key=projects.column.database}" Style="{StaticResource TableHeaderText}" />
@@ -47,7 +73,7 @@
                 </Border>
 
                 <ScrollViewer x:Name="ProjectScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Projects}">
+                    <ItemsControl ItemsSource="{Binding FilteredProjects}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border>
@@ -67,7 +93,7 @@
                                             <ColumnDefinition Width="2.8*" />
                                             <ColumnDefinition Width="1.7*" />
                                             <ColumnDefinition Width="1.25*" />
-                                            <ColumnDefinition Width="225" />
+                                            <ColumnDefinition Width="212" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center" Margin="{Binding ProjectIndent}">
                                             <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis"><Run Text="{Binding HierarchyPrefix, Mode=OneWay}"/><Run Text="{Binding Name, Mode=OneWay}"/></TextBlock>
@@ -85,7 +111,17 @@
                                         <TextBlock Grid.Column="2" Text="{Binding Type}" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Technologies}" Margin="0,0,12,0" />
                                         <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Button Content="&#xE82E;" ToolTip="{local:Loc Key=projects.database.assign}" Command="{Binding DataContext.AssignDatabaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource IconButton}" Margin="0,0,6,0"/>
+                                                <Button Content="&#xE713;" AutomationProperties.Name="{local:Loc Key=profile.title}" ToolTip="{Binding ProfileHint}" Command="{Binding DataContext.ProfileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,6,0">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasProfile}" Value="True">
+                                                                    <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
                                                 <Button Content="&#xE72D;" ToolTip="{local:Loc Key=projects.tools.open}" Command="{Binding DataContext.OpenProjectToolsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource IconButton}" Margin="0,0,6,0"/>
                                                 <Button Content="&#xE838;" ToolTip="{local:Loc Key=projects.action.openFolder}" Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource IconButton}" Margin="0,0,6,0" />
                                                 <Button Content="&#xE756;" ToolTip="{local:Loc Key=projects.action.openPowerShell}" Command="{Binding DataContext.OpenPowerShellCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource IconButton}" Margin="0,0,6,0" />
@@ -98,7 +134,7 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <TextBlock Grid.Row="1" Text="{local:Loc Key=projects.empty}" Style="{StaticResource MutedText}"
+                <TextBlock Grid.Row="1" Text="{Binding EmptyText}" Style="{StaticResource MutedText}"
                            Visibility="{Binding EmptyVisibility}" HorizontalAlignment="Center" VerticalAlignment="Center"
                            TextAlignment="Center" TextWrapping="Wrap" Margin="24" />
             </Grid>
@@ -106,7 +142,7 @@
 
         <TextBlock Grid.Row="2" Text="{Binding Status}" Margin="0,14,0,0">
             <TextBlock.Style>
-                <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                <Style TargetType="TextBlock" BasedOn="{StaticResource ModuleStatus}">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding OperationProgress.IsRunning}" Value="True">
                             <Setter Property="Visibility" Value="Collapsed" />

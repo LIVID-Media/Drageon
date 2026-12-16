@@ -25,9 +25,16 @@ public sealed class SmtpCatcher(
     {
         if (IsRunning) return Task.CompletedTask;
         Port = settings.Current.SmtpPort;
+        var listener = new TcpListener(IPAddress.Loopback, Port);
+        try { listener.Start(); }
+        catch (SocketException ex)
+        {
+            listener.Stop();
+            throw new InvalidOperationException(TF("webserver.portBusy", "Port {0} is unavailable.", Port)
+                + PortDiagnostics.Owner(Port, true), ex);
+        }
+        _listener = listener;
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _listener = new TcpListener(IPAddress.Loopback, Port);
-        _listener.Start();
         _acceptLoop = AcceptLoopAsync(_lifetime.Token);
         logs.Write("Mail", TF("smtp.listening", "SMTP-Catcher lauscht auf {0}.", $"127.0.0.1:{Port}"));
         return Task.CompletedTask;
@@ -48,22 +55,50 @@ public sealed class SmtpCatcher(
         logs.Write("Mail", T("smtp.stopped", "SMTP-Catcher beendet."));
     }
 
-    public async Task<IReadOnlyList<CapturedMailMessage>> GetMessagesAsync(CancellationToken cancellationToken = default)
+    // Skip body fields when deserializing the list. Existing message.json files stay unchanged.
+    private sealed record Summary(Guid Id, DateTimeOffset ReceivedAt, string From, string[] To,
+        string Subject, string[] Attachments, string RawFile);
+    private sealed record Cached(DateTime Modified, long Length, CapturedMailMessage Item);
+    private Dictionary<string, Cached> _index = new();
+
+    public Task<CapturedMailMessage?> LoadMessageAsync(CapturedMailMessage item, CancellationToken token = default) =>
+        store.ReadAsync<CapturedMailMessage>(paths.Resolve("data", "mail", item.Id.ToString("N"), "message.json"), token);
+
+    public Task<IReadOnlyList<CapturedMailMessage>> GetMessagesAsync(CancellationToken cancellationToken = default) =>
+        Task.Run(() => ScanAsync(cancellationToken), cancellationToken);
+
+    private async Task<IReadOnlyList<CapturedMailMessage>> ScanAsync(CancellationToken cancellationToken)
     {
-        var result = new List<CapturedMailMessage>();
-        foreach (var file in Directory.EnumerateFiles(paths.Resolve("data", "mail"), "message.json", SearchOption.AllDirectories))
+        var previous = _index;
+        var next = new Dictionary<string, Cached>();
+        var root = new DirectoryInfo(paths.Resolve("data", "mail"));
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var file in root.EnumerateFiles("message.json", options))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var message = await store.ReadAsync<CapturedMailMessage>(file, cancellationToken).ConfigureAwait(false);
-                if (message is not null) result.Add(message);
+                if (!previous.TryGetValue(file.FullName, out var cached) ||
+                    cached.Modified != file.LastWriteTimeUtc || cached.Length != file.Length)
+                {
+                    var m = await store.ReadAsync<Summary>(file.FullName, cancellationToken).ConfigureAwait(false);
+                    if (m is null || m.Id == Guid.Empty) continue;
+                    var item = new CapturedMailMessage
+                    {
+                        Id = m.Id, ReceivedAt = m.ReceivedAt, From = m.From, To = m.To ?? [],
+                        Subject = m.Subject, Attachments = m.Attachments ?? [], RawFile = m.RawFile
+                    };
+                    cached = new Cached(file.LastWriteTimeUtc, file.Length, item);
+                }
+                next[file.FullName] = cached;
             }
-            catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException)
+            catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
             {
                 logs.Write("Mail", TF("smtp.readFailed", "Nachricht konnte nicht gelesen werden: {0}: {1}", file, exception.Message), LogSeverity.Warning);
             }
         }
-        return result.OrderByDescending(static item => item.ReceivedAt).ToArray();
+        _index = next;
+        return next.Values.Select(c => c.Item).OrderByDescending(static item => item.ReceivedAt).ToArray();
     }
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);

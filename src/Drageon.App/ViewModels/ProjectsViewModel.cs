@@ -15,13 +15,23 @@ public sealed class ProjectsViewModel : ViewModelBase, IRefreshable
     {
         _services = services;
         _status = T("projects.status.loading");
+        FilteredProjects = System.Windows.Data.CollectionViewSource.GetDefaultView(Projects);
+        FilteredProjects.Filter = item => item is ProjectItemViewModel project && Matches(project);
         RefreshCommand = new AsyncRelayCommand(_ => RefreshAsync());
         ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, static parameter => parameter is ProjectItemViewModel);
         OpenProjectCommand = new RelayCommand(OpenProject, static parameter => parameter is ProjectItemViewModel);
         OpenFolderCommand = new RelayCommand(OpenFolder, static parameter => parameter is ProjectItemViewModel);
+        ProfileCommand = new AsyncRelayCommand(async item =>
+        {
+            if (item is not ProjectItemViewModel project) return;
+            var dialog = new ProjectProfileWindow(_services, project.Name, project.RelativePath, project.DatabaseName)
+            {
+                Owner = System.Windows.Application.Current.MainWindow
+            };
+            if (dialog.ShowDialog() == true) await RefreshAsync();
+        });
         OpenPowerShellCommand = new AsyncRelayCommand(OpenPowerShellAsync, static parameter => parameter is ProjectItemViewModel);
         OpenProjectToolsCommand = new RelayCommand(OpenProjectTools, static parameter => parameter is ProjectItemViewModel);
-        AssignDatabaseCommand = new AsyncRelayCommand(AssignDatabaseAsync, static parameter => parameter is ProjectItemViewModel);
         CreateSnapshotCommand = new AsyncRelayCommand(CreateSnapshotAsync, static parameter => parameter is ProjectItemViewModel);
         ManageSnapshotCommand = new AsyncRelayCommand(ManageSnapshotAsync, static parameter => parameter is ProjectItemViewModel { HasSnapshots: true });
         CreateStagingCommand = new AsyncRelayCommand(CreateStagingAsync, static parameter => parameter is ProjectItemViewModel { IsStaging: false });
@@ -34,13 +44,39 @@ public sealed class ProjectsViewModel : ViewModelBase, IRefreshable
     public AsyncRelayCommand ToggleFavoriteCommand { get; }
     public RelayCommand OpenProjectCommand { get; }
     public RelayCommand OpenFolderCommand { get; }
+    public AsyncRelayCommand ProfileCommand { get; }
     public AsyncRelayCommand OpenPowerShellCommand { get; }
     public RelayCommand OpenProjectToolsCommand { get; }
-    public AsyncRelayCommand AssignDatabaseCommand { get; }
     public AsyncRelayCommand CreateSnapshotCommand { get; }
     public AsyncRelayCommand ManageSnapshotCommand { get; }
     public AsyncRelayCommand CreateStagingCommand { get; }
-    public Visibility EmptyVisibility => Projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    private string _search = "";
+    public System.ComponentModel.ICollectionView FilteredProjects { get; }
+    public string Search
+    {
+        get => _search;
+        set
+        {
+            if (!Set(ref _search, value)) return;
+            FilteredProjects.Refresh();
+            Status = TF("projects.status.found", FilteredProjects.Cast<object>().Count());
+            Raise(nameof(EmptyText));
+            Raise(nameof(EmptyVisibility));
+        }
+    }
+
+    private bool Matches(ProjectItemViewModel project)
+    {
+        var query = Search.Trim();
+        return query.Length == 0 || project.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || project.Url.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || project.Type.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || project.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || project.DatabaseName?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    public string EmptyText => T(string.IsNullOrWhiteSpace(Search) ? "projects.empty" : "profile.noResults");
+    public Visibility EmptyVisibility => FilteredProjects.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
     public string Status { get => _status; private set => Set(ref _status, value); }
     public OperationProgressViewModel OperationProgress => _services.OperationProgress;
 
@@ -82,14 +118,17 @@ public sealed class ProjectsViewModel : ViewModelBase, IRefreshable
             }
             foreach (var project in projects.Where(item => string.IsNullOrWhiteSpace(item.StagingOf) || !projectPaths.Contains(item.StagingOf!)).OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)) AddProject(project, 0);
             foreach (var project in projects) AddProject(project, 0);
+            Dictionary<string, string> labels = [];
+            try { labels = await _services.Profiles.LabelsAsync(); }
+            catch (Exception ex) { _services.Logs.Write("Projects", ex.Message, LogSeverity.Warning); }
             Projects.Clear();
             foreach (var item in ordered)
             {
                 var databaseMissing = item.Project.DatabaseName is not null && availableDatabases is not null && !availableDatabases.Contains(item.Project.DatabaseName);
-                Projects.Add(new ProjectItemViewModel(item.Project, snapshotsByPath.GetValueOrDefault(item.Project.RelativePath), stagingCounts.GetValueOrDefault(item.Project.RelativePath), databaseMissing, item.Depth));
+                Projects.Add(new ProjectItemViewModel(item.Project, snapshotsByPath.GetValueOrDefault(item.Project.RelativePath), stagingCounts.GetValueOrDefault(item.Project.RelativePath), databaseMissing, item.Depth) { ProfileLabel = labels.GetValueOrDefault(item.Project.RelativePath) });
             }
             Raise(nameof(EmptyVisibility));
-            Status = TF("projects.status.found", Projects.Count);
+            Status = TF("projects.status.found", FilteredProjects.Cast<object>().Count());
             Refreshed?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception exception)
@@ -152,24 +191,6 @@ public sealed class ProjectsViewModel : ViewModelBase, IRefreshable
             Owner = Application.Current.MainWindow
         }.ShowDialog();
         _ = RefreshAsync();
-    }
-
-    private async Task AssignDatabaseAsync(object? parameter)
-    {
-        var project = (ProjectItemViewModel)parameter!;
-        try
-        {
-            var connection = await EnsureDatabaseConnectionAsync(); if (connection is null) return;
-            var databases = await _services.DatabaseBackups.GetDatabasesAsync(connection);
-            var suggestion = project.DatabaseName ?? databases.FirstOrDefault(name => name.Equals(project.Id, StringComparison.OrdinalIgnoreCase));
-            var choices = new List<(string? Value, string Label)> { ("", T("projects.database.none")) };
-            choices.AddRange(databases.Select(name => ((string?)name, name)));
-            var selected = ChoiceDialog.Show(T("projects.database.assign"), T("projects.database.select"), choices, suggestion);
-            if (selected is null) return;
-            await _services.Projects.SetDatabaseAsync(project.RelativePath, string.IsNullOrWhiteSpace(selected) ? null : selected);
-            await RefreshAsync();
-        }
-        catch (Exception exception) { Fail(exception); }
     }
 
     private async Task CreateSnapshotAsync(object? parameter)
@@ -265,18 +286,6 @@ public sealed class ProjectsViewModel : ViewModelBase, IRefreshable
         }
     }
 
-    internal async Task SaveProjectNameAsync(ProjectItemViewModel project, string projectName)
-    {
-        var name = projectName.Trim();
-        if (name.Length == 0) throw new InvalidDataException(T("projects.name.required"));
-        await _services.Projects.SetNameAsync(project.RelativePath,
-            name.Equals(project.Id, StringComparison.CurrentCulture) ? null : name);
-        project.UpdateName(name);
-        Status = TF("projects.name.saved", name);
-    }
-
-    internal void ReportProjectToolFailure(Exception exception) => Fail(exception);
-
     internal async Task<bool> DeleteStagingAsync(ProjectItemViewModel project)
     {
 
@@ -354,10 +363,12 @@ public sealed class ProjectsViewModel : ViewModelBase, IRefreshable
 public sealed class ProjectItemViewModel(LocalProject project, int snapshotCount, int stagingCount, bool isDatabaseMissing, int hierarchyDepth) : ViewModelBase
 {
     private bool _isFavorite = project.IsFavorite;
-    private string _name = project.Name;
 
+    public string? ProfileLabel { get; init; }
+    public bool HasProfile => ProfileLabel is not null || HasDatabase;
+    public string ProfileHint => !HasProfile && !HasDatabase ? Localization.Get("profile.title") : $"{Localization.Get("profile.title")} · {ProfileLabel ?? DatabaseName}";
     public string Id { get; } = project.Id;
-    public string Name => _name;
+    public string Name { get; } = project.Name;
     public string DirectoryPath { get; } = project.DirectoryPath;
     public string RelativePath { get; } = project.RelativePath;
     public string Url { get; } = project.Url;
@@ -405,23 +416,18 @@ public sealed class ProjectItemViewModel(LocalProject project, int snapshotCount
         }
     }
 
-    internal void UpdateName(string name) => Set(ref _name, name, nameof(Name));
 }
 
 public sealed class ProjectToolsDialogViewModel : ViewModelBase
 {
     private ProjectItemViewModel _project;
     private bool _closeRequested;
-    private string _projectName;
-    private string _nameStatus = "";
 
     public ProjectToolsDialogViewModel(ProjectsViewModel owner, ProjectItemViewModel project)
     {
         Owner = owner;
         _project = project;
         Owner.Refreshed += OnProjectsRefreshed;
-        _projectName = project.Name;
-        SaveProjectNameCommand = new AsyncRelayCommand(_ => SaveProjectNameAsync(), _ => CanSaveName);
         DeleteStagingCommand = new AsyncRelayCommand(_ => DeleteStagingAsync(), _ => Project.IsStaging);
     }
 
@@ -433,7 +439,6 @@ public sealed class ProjectToolsDialogViewModel : ViewModelBase
         var updated = Owner.Projects.FirstOrDefault(item => item.RelativePath.Equals(Project.RelativePath, StringComparison.OrdinalIgnoreCase));
         if (updated is null) { RequestClose(); return; }
         Project = updated;
-        SaveProjectNameCommand.RaiseCanExecuteChanged();
         DeleteStagingCommand.RaiseCanExecuteChanged();
     }
     private void RequestClose()
@@ -442,39 +447,8 @@ public sealed class ProjectToolsDialogViewModel : ViewModelBase
         _closeRequested = true;
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
-    public AsyncRelayCommand SaveProjectNameCommand { get; }
     public AsyncRelayCommand DeleteStagingCommand { get; }
     public event EventHandler? CloseRequested;
-    public string ProjectName
-    {
-        get => _projectName;
-        set
-        {
-            if (!Set(ref _projectName, value)) return;
-            NameStatus = "";
-            SaveProjectNameCommand.RaiseCanExecuteChanged();
-        }
-    }
-    public string NameStatus { get => _nameStatus; private set => Set(ref _nameStatus, value); }
-    private bool CanSaveName => !string.IsNullOrWhiteSpace(ProjectName)
-        && !ProjectName.Trim().Equals(Project.Name, StringComparison.CurrentCulture);
-
-    private async Task SaveProjectNameAsync()
-    {
-        try
-        {
-            await Owner.SaveProjectNameAsync(Project, ProjectName);
-            ProjectName = Project.Name;
-            NameStatus = TF("projects.name.saved", Project.Name);
-            SaveProjectNameCommand.RaiseCanExecuteChanged();
-        }
-        catch (Exception exception)
-        {
-            NameStatus = exception.Message;
-            Owner.ReportProjectToolFailure(exception);
-        }
-    }
-
     private async Task DeleteStagingAsync()
     {
         if (await Owner.DeleteStagingAsync(Project)) RequestClose();

@@ -38,7 +38,7 @@ Zur Projekt-Webseite: [drageon.livid-media.de](https://drageon.livid-media.de/de
 ## Schnellstart
 
 1. Drageon-Release herunterladen und entpacken.
-2. `Drageon.exe` starten.
+2. `Drageon.exe` starten. Die fünf WPF-Bibliotheken liegen unter `app/runtime/`. Beim Verschieben den gesamten Drageon-Ordner mitnehmen. Beim Start werden keine DLLs ins Systemverzeichnis oder in einen temporären Ordner entpackt.
 3. Unter **Komponenten** die gewünschten Versionen von Webserver, PHP und Datenbank installieren.
 4. Projekte unter `www/` ablegen.
 5. Server starten und `http://localhost/` öffnen.
@@ -67,6 +67,14 @@ Installierte Versionen liegen unter `bin/` und können direkt in der App aktivie
 ![Drageon Komponentenverwaltung](docs/images/components-de.png)
 
 ## Projekte und Virtual Hosts
+
+Mit **Strg+F** durchsuchst du Projekte. **Esc** leert die Suche. Das Zahnrad bei Projekten und Favoriten öffnet **Einstellungen**. Blau kennzeichnet eigene Einstellungen oder eine Datenbankzuordnung. Der Projektname ist ein interner Anzeigename. Ein leeres Namensfeld stellt den Ordnernamen wieder her. Ordner und URL bleiben unverändert. Unter PHP folgt **Standard** der aktiven Version. Eine abweichende Version gilt beim nächsten Webserverstart für dieses Projekt und sofort in neu geöffneten Projekt-PowerShell-Fenstern.
+
+Auf der lokalen Startseite zeigt die Projektkarte eine abweichend ausgewählte PHP-Version an. Unter **Komponenten** legst du mit **Als Standard setzen** die gemeinsame PHP-Version fest.
+
+Apache oder Nginx und der Datenbankdienst bleiben gemeinsam. Drageon startet je abweichender PHP-Version einen lokalen FastCGI-Prozess. Die Datenbankzuordnung dient der Projektverwaltung und ändert keine Verbindungsdaten der Anwendung. Die alte globale Startauswahl wird ignoriert. Wähle die gewünschte PHP-Version pro Projekt einmal neu aus.
+
+Variablen wie `APP_ENV=local` gelten nur für neu geöffnete Projekt-PowerShell-Fenster und deren Kindprozesse. Drageon speichert sie im Klartext in `app/config/project-profiles.json`. Keine Passwörter eintragen.
 
 Drageon erkennt Projekte in `www/` automatisch. Beispielsweise ist `www/mein-projekt/` unter `http://localhost/mein-projekt/` erreichbar. Projekte können einen Anzeigenamen, Favoritenstatus und eine zugeordnete Datenbank erhalten.
 
@@ -105,6 +113,8 @@ Drageon erlaubt die Skriptausführung ausschließlich für den gestarteten Power
 
 ## PHP-Konfiguration
 
+Über die Übersicht öffnest du die php.ini-Einstellungen direkt. Wähle eine Vorlage für Entwicklung, große Importe oder Standardwerte, prüfe die Werte und speichere die Änderungen.
+
 PHP-Einstellungen werden für jede installierte Version getrennt verwaltet. Einstellbar sind unter anderem:
 
 - `memory_limit`
@@ -131,6 +141,14 @@ Verpasste Ausführungen können beim nächsten App-Start optional nachgeholt wer
 Der integrierte SMTP-Catcher lauscht standardmäßig auf `127.0.0.1:1025` und benötigt weder TLS noch Anmeldung. Testmails und Anhänge werden portabel unter `data/mail/` gespeichert und können direkt in Drageon betrachtet werden.
 
 ![Drageon SMTP-Catcher](docs/images/mail-de.png)
+
+## Wartung und Portdiagnose
+
+- Unter **Einstellungen** prüft „Ports prüfen“ die eingetragenen IPv4-Ports für HTTP, HTTPS, SMTP und gegebenenfalls FastCGI. Laufende Drageon-Komponenten können selbst als Besitzer erscheinen. Vorschläge werden weder reserviert noch automatisch übernommen.
+- „Speicher berechnen“ ermittelt die Dateigrößen der angezeigten Ordner bei Bedarf. Ein Stern kennzeichnet unvollständige Angaben. „Paketreste entfernen“ löscht nach Bestätigung abgebrochene Downloads und Entpackordner, die älter als 24 Stunden sind. Projekte, Snapshots, Datenbank-Backups und installierte Komponenten bleiben erhalten.
+- Drageon rotiert `runtime.log` und mitgeschriebene Prozessausgaben standardmäßig bei 5 MiB. Drei Dateien umfassen das aktive Log und zwei Archive. Einzelne große Schreibvorgänge können die Schwelle überschreiten. Eigene Logdateien der Server und Cronjob-Ausgaben haben separate Regeln.
+- Bei 0 Tagen bleiben Testmails erhalten. Eine positive Aufbewahrungsfrist löscht beim nächsten und jedem weiteren Start ältere Nachrichten einschließlich Anhängen endgültig. Maßgeblich ist der Empfangszeitpunkt.
+- Im Cronjob-Editor sind 1 bis 86400 Sekunden möglich. Bei Ablauf bricht Drageon die Anfrage ab oder beendet den gestarteten Prozessbaum. 0 setzt kein zusätzliches Limit. Für direkte HTTP-Aufträge gilt dann weiterhin die bisherige Grenze von fünf Minuten.
 
 ## Paketmanifeste
 
@@ -160,6 +178,7 @@ Drageon/
 │  ├─ config/
 │  ├─ languages/
 │  ├─ packages/
+│  ├─ runtime/
 │  └─ var/
 │     ├─ generated/
 │     ├─ logs/
@@ -209,10 +228,12 @@ oder:
 .\scripts\publish-drageon-win-x64.ps1
 ```
 
+Die Standardausgabe ist komprimiert. Für Vergleichsmessungen erzeugt `-Uncompressed` eine separate Ausgabe unter `win-x64-uncompressed`. `-Output` erlaubt einen eigenen Zielordner. Version und optionale `PublishRevision` stammen aus `Directory.Build.props`.
+
 Die portable Ausgabe wird unter folgendem Pfad erzeugt:
 
 ```text
-publish/win-x64/
+publish/1.2.0/win-x64/
 ```
 
 </details>

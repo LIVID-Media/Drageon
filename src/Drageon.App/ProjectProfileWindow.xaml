@@ -1,0 +1,58 @@
+<Window x:Class="Drageon.App.ProjectProfileWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Drageon.App" Title="{local:Loc Key=profile.title}"
+        Width="620" Height="670" MinHeight="480" MinWidth="530" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Style="{StaticResource AppWindow}">
+    <Grid Margin="24,20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="{local:Loc Key=profile.title}" Style="{StaticResource PageTitle}"/>
+            <TextBlock x:Name="ProjectPath" Style="{StaticResource PageSubtitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Editor">
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="{local:Loc Key=profile.stack}" Style="{StaticResource SubsectionTitle}"/>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{local:Loc Key=profile.name}" VerticalAlignment="Center"/>
+                            <TextBox Grid.Column="1" x:Name="ProjectName" Style="{StaticResource CompactTextBox}"
+                                     ToolTip="{local:Loc Key=profile.nameHint}" AutomationProperties.Name="{local:Loc Key=profile.name}"/>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{local:Loc Key=settings.webServer}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" x:Name="Server" VerticalAlignment="Center" Style="{StaticResource MutedText}"/>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="PHP" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" x:Name="Php" Style="{StaticResource CompactComboBox}" />
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{local:Loc Key=component.database.name}" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" x:Name="Database" Style="{StaticResource CompactComboBox}" />
+                        </Grid>
+                        <TextBlock Text="{local:Loc Key=profile.scope}" Margin="0,12,0,0" Style="{StaticResource MutedText}" TextWrapping="Wrap" FontSize="12"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{local:Loc Key=profile.variables}" Style="{StaticResource SubsectionTitle}"/>
+                        <TextBox x:Name="Variables" Height="80" Margin="0,10,0,0" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Style="{StaticResource CodeEditorTextBox}" />
+                        <TextBlock Text="{local:Loc Key=profile.hint}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Margin="0,10,0,0">
+            <TextBlock x:Name="Status" TextWrapping="Wrap" MaxHeight="64" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,8"/>
+            <DockPanel x:Name="Actions">
+                <Button x:Name="SaveSettings" Content="{local:Loc Key=profile.save}" Click="SaveProfile" HorizontalAlignment="Right"/>
+            </DockPanel>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -9,7 +9,11 @@ namespace Drageon.App.ViewModels;
 public sealed class LogsViewModel : ViewModelBase, IRefreshable, IDisposable
 {
     private readonly AppServices _services;
-    private readonly List<LogEntry> _allEntries = [];
+    private readonly Queue<LogEntry> _allEntries = new();
+    private readonly Queue<LogEntry> _pending = new();
+    private readonly System.Windows.Threading.Dispatcher _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+    private bool _scheduled;
+    private bool _disposed;
     private readonly Dictionary<string, string> _componentDisplayNames;
     private LogComponentOption _selectedComponent = null!;
     private LogSeverityOption _selectedSeverity;
@@ -49,7 +53,7 @@ public sealed class LogsViewModel : ViewModelBase, IRefreshable, IDisposable
         OpenLogFolderCommand = new RelayCommand(_ => OpenLogFolder());
         DeleteLogFilesCommand = new AsyncRelayCommand(_ => DeleteLogFilesAsync());
         _services.Logs.EntryAdded += OnEntryAdded;
-        _allEntries.AddRange(_services.Logs.GetRecent());
+        foreach (var entry in _services.Logs.GetRecent()) _allEntries.Enqueue(entry);
         RebuildComponentOptions();
         ApplyFilter();
     }
@@ -88,8 +92,9 @@ public sealed class LogsViewModel : ViewModelBase, IRefreshable, IDisposable
 
     public Task RefreshAsync()
     {
+        lock (_pending) _pending.Clear();
         _allEntries.Clear();
-        _allEntries.AddRange(_services.Logs.GetRecent());
+        foreach (var entry in _services.Logs.GetRecent()) _allEntries.Enqueue(entry);
         RebuildComponentOptions();
         ApplyFilter();
         return Task.CompletedTask;
@@ -97,20 +102,46 @@ public sealed class LogsViewModel : ViewModelBase, IRefreshable, IDisposable
 
     private void OnEntryAdded(object? sender, LogEntry entry)
     {
-        System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
+        lock (_pending)
         {
-            _allEntries.Add(entry);
-            if (_allEntries.Count > 5000) _allEntries.RemoveAt(0);
-            AddComponentOption(entry.Component);
-            if (Matches(entry))
-            {
-                Entries.Add(new LogEntryRow(entry));
-                while (Entries.Count > 1000) Entries.RemoveAt(0);
-            }
-        });
+            if (_disposed) return;
+            if (_pending.Count == 5000) _pending.Dequeue();
+            _pending.Enqueue(entry);
+            if (_scheduled) return;
+            _scheduled = true;
+        }
+        _dispatcher.BeginInvoke(DrainAsync);
     }
 
-    public void Dispose() => _services.Logs.EntryAdded -= OnEntryAdded;
+    private async void DrainAsync()
+    {
+        await Task.Delay(100);
+        LogEntry[] batch;
+        lock (_pending)
+        {
+            _scheduled = false;
+            if (_disposed) return;
+            batch = _pending.ToArray();
+            _pending.Clear();
+        }
+        foreach (var entry in batch)
+        {
+            _allEntries.Enqueue(entry);
+            if (_allEntries.Count > 5000) _allEntries.Dequeue();
+        }
+        foreach (var component in batch.Select(e => e.Component).Distinct(StringComparer.OrdinalIgnoreCase))
+            AddComponentOption(component);
+        var visible = batch.Where(Matches).TakeLast(1000).ToArray();
+        if (visible.Length == 1000) Entries.Clear();
+        foreach (var entry in visible) Entries.Add(new LogEntryRow(entry));
+        while (Entries.Count > 1000) Entries.RemoveAt(0);
+    }
+
+    public void Dispose()
+    {
+        lock (_pending) _disposed = true;
+        _services.Logs.EntryAdded -= OnEntryAdded;
+    }
 
     private void ApplyFilter()
     {
@@ -132,6 +163,7 @@ public sealed class LogsViewModel : ViewModelBase, IRefreshable, IDisposable
     private void Clear()
     {
         _services.Logs.Clear();
+        lock (_pending) _pending.Clear();
         _allEntries.Clear();
         RebuildComponentOptions();
         ApplyFilter();
@@ -244,6 +276,7 @@ public sealed class LogsViewModel : ViewModelBase, IRefreshable, IDisposable
             }
         });
 
+        lock (_pending) _pending.Clear();
         _allEntries.Clear();
         Entries.Clear();
         Status = unavailable == 0
@@ -269,4 +302,3 @@ public sealed record LogSeverityOption(LogSeverityFilter Filter, string DisplayN
 {
     public override string ToString() => DisplayName;
 }
-

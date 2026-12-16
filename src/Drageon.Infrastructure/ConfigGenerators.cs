@@ -63,6 +63,8 @@ public sealed class PhpConfigGenerator(IPortablePathService paths, JsonFileStore
         SetDirective(lines, "upload_max_filesize", settings.UploadMaxFilesize);
         SetDirective(lines, "post_max_size", settings.PostMaxSize);
         SetDirective(lines, "max_execution_time", settings.MaxExecutionTime.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(settings.ErrorReporting))
+            SetDirective(lines, "error_reporting", settings.ErrorReporting);
         SetDirective(lines, "display_errors", settings.DisplayErrors ? "On" : "Off");
         SetDirective(lines, "log_errors", "On");
         SetDirective(lines, "variables_order", "\"EGPCS\"");
@@ -165,7 +167,10 @@ public sealed class ApacheConfigGenerator(IPortablePathService paths, JsonFileSt
         return await GenerateForVersionAsync(apacheVersion, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<string> GenerateForVersionAsync(string apacheVersion, CancellationToken cancellationToken = default)
+    public Task<string> GenerateForVersionAsync(string apacheVersion, CancellationToken cancellationToken = default) =>
+        GenerateRoutesAsync(apacheVersion, [], cancellationToken);
+
+    internal async Task<string> GenerateRoutesAsync(string apacheVersion, List<ProjectPhp> routes, CancellationToken cancellationToken)
     {
         var settings = await VersionedComponentConfiguration.LoadAsync(
             Paths, Store, "apache", apacheVersion, static () => new ApacheSettings(), cancellationToken).ConfigureAwait(false);
@@ -261,6 +266,30 @@ public sealed class ApacheConfigGenerator(IPortablePathService paths, JsonFileSt
                 .AppendLine("    AllowOverride None")
                 .AppendLine("    Require local")
                 .AppendLine("</Directory>");
+        }
+
+        if (routes.Any(r => r.Port > 0))
+            builder.AppendLine($"LoadModule proxy_module \"{ServerPath(Path.Combine(moduleRoot, "mod_proxy.so"))}\"")
+                .AppendLine($"LoadModule proxy_fcgi_module \"{ServerPath(Path.Combine(moduleRoot, "mod_proxy_fcgi.so"))}\"")
+                .AppendLine("ProxyFCGIBackendType GENERIC");
+        foreach (var route in routes)
+        {
+            builder.AppendLine($"<Directory \"{ApachePath(route.Directory)}\">")
+                .AppendLine("<FilesMatch \"(?i)\\.php$\">");
+            if (route.Port == 0) builder.AppendLine("Require all denied");
+            else
+            {
+                var root = Paths.Resolve("bin", "php", route.Version);
+                var ini = PhpVersionConfiguration.GetGeneratedDirectory(Paths, route.Version);
+                builder.AppendLine($"SetHandler \"proxy:fcgi://127.0.0.1:{route.Port}/\"")
+                    .AppendLine("ProxyFCGISetEnvIf \"reqenv('SCRIPT_FILENAME') =~ m|^/([A-Za-z]:/.*)$|\" SCRIPT_FILENAME \"$1\"")
+                    .AppendLine($"SetEnv PHPRC \"{ApacheEnvironmentValue(ini)}\"")
+                    .AppendLine($"SetEnv DRAGEON_PHP_INI \"{ApacheEnvironmentValue(Path.Combine(ini, "php.ini"))}\"")
+                    .AppendLine($"SetEnv PATH \"{ApacheEnvironmentValue(root + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"))}\"");
+                foreach (var key in new[] { "PHP_PATH", "PHP_PEAR_PHP_BIN", "DRAGEON_PHP_BINARY" })
+                    builder.AppendLine($"SetEnv {key} \"{ApacheNativeEnvironmentValue(Path.Combine(root, "php.exe"))}\"");
+            }
+            builder.AppendLine("</FilesMatch>").AppendLine("</Directory>");
         }
 
         var sharedHosts = (await new VirtualHostStore(Paths, Store).ReadAsync(cancellationToken))
@@ -478,4 +507,3 @@ public sealed class MySqlConfigGenerator(IPortablePathService paths, JsonFileSto
             ? value.ToUpperInvariant()
             : "64M";
 }
-

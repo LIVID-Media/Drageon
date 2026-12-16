@@ -68,13 +68,13 @@ public sealed class PackagesViewModel : ViewModelBase, IRefreshable, IDisposable
                         localPackages.Any(item => item.Version == release.Version),
                         localPackages.Any(item => item.Version == release.Version && item.IsActive),
                         localPackages.Any(item => item.Version == release.Version && item.IsActive)
-                            && (!isWebServer || isSelectedWebServer)))
+                            && (!isWebServer || isSelectedWebServer), manifest.Id == "php"))
                     .ToList();
 
                 foreach (var local in localPackages.Where(item => options.All(option => option.Version != item.Version)))
                 {
                     options.Add(new PackageVersionOption(local.Version, null, true, local.IsActive,
-                        local.IsActive && (!isWebServer || isSelectedWebServer)));
+                        local.IsActive && (!isWebServer || isSelectedWebServer), manifest.Id == "php"));
                 }
 
                 var state = statuses.GetValueOrDefault(manifest.Id)?.State ?? ComponentState.Stopped;
@@ -444,7 +444,7 @@ public sealed class PackageComponentViewModel : ViewModelBase
         : SelectedVersion.IsActive
             ? Localization.Get("packages.deactivate")
             : SelectedVersion.IsInstalled
-                ? Localization.Get("action.activate")
+                ? Localization.Get(Manifest.Id == "php" ? "packages.setPhpDefault" : "action.activate")
                 : Localization.Get("action.install");
     public string VersionActionGlyph => SelectedVersion is null
         ? "\uE946"
@@ -501,14 +501,13 @@ public sealed class PackageComponentViewModel : ViewModelBase
     }
 }
 
-public sealed record PackageVersionOption(string Version, PackageRelease? Release, bool IsInstalled, bool IsActive, bool ShowAsActive)
+public sealed record PackageVersionOption(string Version, PackageRelease? Release, bool IsInstalled, bool IsActive, bool ShowAsActive, bool IsPhp = false)
 {
     public string DisplayText => ShowAsActive
-        ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Localization.Get("packages.version.active"), Version)
+        ? IsPhp ? $"{Version}  ·  {Localization.Get("packages.phpDefault")}"
+            : string.Format(System.Globalization.CultureInfo.CurrentCulture, Localization.Get("packages.version.active"), Version)
         : IsInstalled
             ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Localization.Get("packages.version.installed"), Version)
             : Version;
     public override string ToString() => DisplayText;
 }
-
-

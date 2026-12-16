@@ -1,4 +1,7 @@
 {
+  "logSizeMiB": 5,
+  "logFileCount": 3,
+  "mailRetentionDays": 0,
   "language": "de",
   "startComponentsWithApp": false,
   "closeToTrayOnWindowClose": true,

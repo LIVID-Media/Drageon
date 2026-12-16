@@ -4,7 +4,7 @@ using Drageon.Infrastructure;
 
 namespace Drageon.App.ViewModels;
 
-public sealed class SettingsViewModel : ViewModelBase
+public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 {
     private readonly AppServices _services;
     private string _language;
@@ -30,6 +30,12 @@ public sealed class SettingsViewModel : ViewModelBase
     {
         _services = services;
         AppRoot = services.Paths.AppRoot;
+        LogSize = services.Settings.Current.LogSizeMiB.ToString();
+        LogCount = services.Settings.Current.LogFileCount.ToString();
+        MailDays = services.Settings.Current.MailRetentionDays.ToString();
+        ScanCommand = new AsyncRelayCommand(_ => ScanAsync());
+        CleanCommand = new AsyncRelayCommand(_ => CleanAsync());
+        PortsCommand = new AsyncRelayCommand(_ => CheckPortsAsync());
         _language = services.Settings.Current.Language;
         _webServer = services.Settings.Current.WebServer;
         _fastCgiPort = services.Settings.Current.FastCgiPort.ToString();
@@ -102,8 +108,20 @@ public sealed class SettingsViewModel : ViewModelBase
             return;
         }
 
-        var settings = new AppSettings
+        if (!int.TryParse(LogSize, out var size) || size is < 1 or > 1024
+            || !int.TryParse(LogCount, out var count) || count is < 1 or > 10
+            || !int.TryParse(MailDays, out var days) || days is < 0 or > 3650)
         {
+            Status = T("maintenance.invalid");
+            return;
+        }
+        if (days > 0 && days != _services.Settings.Current.MailRetentionDays &&
+            !Confirm(TF("maintenance.mailConfirm", days))) return;
+        var settings = _services.Settings.Current with
+        {
+            LogSizeMiB = size,
+            LogFileCount = count,
+            MailRetentionDays = days,
             Language = Language,
             WebServer = WebServer,
             FastCgiPort = fastCgi,
@@ -152,5 +170,3 @@ public sealed class SettingsViewModel : ViewModelBase
     private static bool TryPort(string value, out int port) =>
         int.TryParse(value, out port) && port is > 0 and <= 65535;
 }
-
-
